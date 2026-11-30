@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { LifeDomain, OpportunitySlot, ThemeMode, TimeBlock, UserSettings, View3DMode } from '../../types/models';
+import type { LifeDomain, OpportunitySlot, ThemeMode, TimeBlock, UserSettings } from '../../types/models';
 import { formatDuration, formatMinutes } from '../../utils/dateUtils';
 import {
   buildSpatialCalendarScene,
@@ -12,7 +12,7 @@ import {
 export type CameraPreset = 'isometric' | 'top' | 'street';
 
 interface SceneViewportProps {
-  mode: View3DMode;
+  mode: 'city' | 'calendar';
   weekStart: string;
   blocks: TimeBlock[];
   opportunities: OpportunitySlot[];
@@ -26,7 +26,7 @@ interface SceneViewportProps {
   onSelect: (hit: SceneHitData | null) => void;
 }
 
-const CAMERA_PRESETS: Record<View3DMode, Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }>> = {
+const CAMERA_PRESETS: Record<'city' | 'calendar', Record<CameraPreset, { pos: [number, number, number]; target: [number, number, number] }>> = {
   city: {
     isometric: { pos: [17, 15, 19], target: [0, 1.2, 0] },
     top: { pos: [0, 26, 4], target: [0, 0, 0] },

@@ -10,6 +10,7 @@ import {
   GitBranch,
   Play,
   Plus,
+  Share2,
   Sparkles,
   Trash2,
   Users,
@@ -18,6 +19,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { DEMO_PERSONAS } from '../../db/defaults';
 import { getCorrelatedBlocksForBlock } from '../../engine/projectCorrelation';
+import { NodeGraphView } from '../graph/NodeGraphView';
 import type { OpportunitySlot, TimeBlock } from '../../types/models';
 import {
   addDays,
@@ -145,6 +147,17 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
           >
             <CalendarDays className="h-3.5 w-3.5" />
             <span>3D Calendar</span>
+          </button>
+          <button
+            onClick={() => setView3DMode('graph')}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              view3DMode === 'graph'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'opacity-70 hover:opacity-100'
+            }`}
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            <span>Node Graph</span>
           </button>
         </div>
 
@@ -284,38 +297,48 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
         </div>
       </div>
 
-      {/* Main 3D WebGL Canvas Stage */}
+      {/* Main 3D / Node Graph Stage */}
       <div className="relative flex-1 overflow-hidden rounded-2xl border border-black/8 shadow-lg dark:border-white/10">
-        <SceneViewport
-          mode={view3DMode}
-          weekStart={weekStart}
-          blocks={weekBlocks}
-          opportunities={weekOpportunities}
-          domains={domains}
-          settings={settings}
-          theme={settings.theme}
-          cameraPreset={cameraPreset}
-          cameraTrigger={cameraTrigger}
-          selectedId={selectedId}
-          relatedBlockIds={relatedBlockIds}
-          onSelect={setSelectedHit}
-        />
+        {view3DMode === 'graph' ? (
+          <NodeGraphView
+            weekBlocks={weekBlocks}
+            initialBlockId={selectedHit?.type === 'block' ? selectedHit.block?.id : null}
+            onEditBlock={onEditBlock}
+          />
+        ) : (
+          <SceneViewport
+            mode={view3DMode}
+            weekStart={weekStart}
+            blocks={weekBlocks}
+            opportunities={weekOpportunities}
+            domains={domains}
+            settings={settings}
+            theme={settings.theme}
+            cameraPreset={cameraPreset}
+            cameraTrigger={cameraTrigger}
+            selectedId={selectedId}
+            relatedBlockIds={relatedBlockIds}
+            onSelect={setSelectedHit}
+          />
+        )}
 
-        {/* Warm Legend Pill */}
-        <div className="pointer-events-none absolute bottom-3 left-3 hidden items-center gap-3 rounded-xl px-3 py-1.5 text-[11px] glass-panel sm:flex">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#3B6FD8]" />
-            Focused Time
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-[#D95353]" />
-            Distraction / Drift
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm border border-[#2A9DB0] bg-[#2A9DB0]/35" />
-            Open Opportunity (Click to Fill)
-          </span>
-        </div>
+        {/* Warm Legend Pill (3D modes only) */}
+        {view3DMode !== 'graph' && (
+          <div className="pointer-events-none absolute bottom-3 left-3 hidden items-center gap-3 rounded-xl px-3 py-1.5 text-[11px] glass-panel sm:flex">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#3B6FD8]" />
+              Focused Time
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-[#D95353]" />
+              Distraction / Drift
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm border border-[#2A9DB0] bg-[#2A9DB0]/35" />
+              Open Opportunity (Click to Fill)
+            </span>
+          </div>
+        )}
 
         {/* Empty-State Callout (only if user manually cleared all data) */}
         {blocks.length === 0 && (
@@ -349,8 +372,8 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
           </div>
         )}
 
-        {/* Floating Inspector Card */}
-        {selectedHit && (
+        {/* Floating Inspector Card (3D modes only) */}
+        {selectedHit && view3DMode !== 'graph' && (
           <div className="absolute right-3 top-3 z-20 max-h-[calc(100%-1.5rem)] w-84 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl p-4 shadow-2xl glass-panel-strong">
             <div className="flex items-start justify-between gap-2">
               {selectedHit.type === 'block' && selectedHit.block && (
@@ -520,6 +543,14 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
                         </div>
                       </div>
                     )}
+
+                    <button
+                      onClick={() => setView3DMode('graph')}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-2 text-[11px] font-semibold text-white shadow-sm hover:bg-blue-500"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                      Explore in Node Graph & Mini-Map
+                    </button>
 
                     <button
                       onClick={() => setActiveTab('projects')}

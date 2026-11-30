@@ -13,6 +13,7 @@ import {
 import { Flame, Gauge, Sparkles, Target, TrendingUp, Zap } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { formatDuration, formatHoursDecimal, formatMinutes, formatShortDay } from '../../utils/dateUtils';
+import { FrequencyAnalysisPanel } from './FrequencyAnalysisPanel';
 
 export const DashboardView: React.FC = () => {
   const {
@@ -218,6 +219,9 @@ export const DashboardView: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Multi-Dimensional Frequency Analysis Studio (Weekday, Activity, Item, Month) */}
+      <FrequencyAnalysisPanel />
 
       {/* Bottom Row: Smart Opportunity Finder + Project Pulse */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

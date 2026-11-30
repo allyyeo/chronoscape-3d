@@ -239,3 +239,73 @@ export function computeProjectCorrelation(opts: {
     coOccurrences,
   };
 }
+
+export interface BlockCorrelationSnapshot {
+  relationLabel: string;
+  relatedBlocks: TimeBlock[];
+  sameDayBlocks: TimeBlock[];
+  totalRelatedHours: number;
+}
+
+/**
+ * Given a clicked TimeBlock, finds all chronologically correlated blocks
+ * (same project or same domain/distraction pattern) and same-day co-occurring blocks.
+ */
+export function getCorrelatedBlocksForBlock(
+  selected: TimeBlock,
+  allBlocks: TimeBlock[],
+  projects: Project[],
+  domains: LifeDomain[],
+): BlockCorrelationSnapshot {
+  const project = selected.projectId ? projects.find((p) => p.id === selected.projectId) : undefined;
+  const domain = domains.find((d) => d.id === selected.domainId);
+  const selectedIsWasted = isWastedBlock(selected);
+
+  const projectTokens = (project?.title ?? '')
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((w) => w.length >= 4);
+
+  const relatedBlocks = allBlocks
+    .filter((b) => {
+      if (b.reviewStatus === 'missed') return false;
+      if (b.id === selected.id) return true;
+
+      if (selectedIsWasted) {
+        return isWastedBlock(b);
+      }
+      if (project) {
+        if (b.projectId === project.id) return true;
+        const hay = `${b.title} ${b.notes ?? ''}`.toLowerCase();
+        return projectTokens.some((tok) => hay.includes(tok));
+      }
+      return !isWastedBlock(b) && b.domainId === selected.domainId;
+    })
+    .sort((a, b) => {
+      if (a.date !== b.date) return a.date.localeCompare(b.date);
+      return (a.actualStartMin ?? a.plannedStartMin) - (b.actualStartMin ?? b.plannedStartMin);
+    });
+
+  const sameDayBlocks = allBlocks
+    .filter((b) => b.date === selected.date && b.id !== selected.id && b.reviewStatus !== 'missed')
+    .sort((a, b) => (a.actualStartMin ?? a.plannedStartMin) - (b.actualStartMin ?? b.plannedStartMin));
+
+  const totalMin = relatedBlocks.reduce((sum, b) => {
+    const eff = getEffectiveInterval(b);
+    return sum + Math.max(5, eff.end - eff.start);
+  }, 0);
+
+  const relationLabel = selectedIsWasted
+    ? 'Distraction / Drift Pattern'
+    : project
+      ? `Project Flow: ${project.title}`
+      : `Domain Flow: ${domain?.name ?? 'General'}`;
+
+  return {
+    relationLabel,
+    relatedBlocks,
+    sameDayBlocks,
+    totalRelatedHours: Number((totalMin / 60).toFixed(1)),
+  };
+}
+

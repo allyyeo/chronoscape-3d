@@ -7,6 +7,7 @@ import {
   Compass,
   Edit3,
   Flame,
+  GitBranch,
   Play,
   Plus,
   Sparkles,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { DEMO_PERSONAS } from '../../db/defaults';
+import { getCorrelatedBlocksForBlock } from '../../engine/projectCorrelation';
 import type { OpportunitySlot, TimeBlock } from '../../types/models';
 import {
   addDays,
@@ -37,6 +39,7 @@ interface View3DPanelProps {
 export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEditBlock }) => {
   const {
     domains,
+    projects,
     blocks,
     settings,
     view3DMode,
@@ -51,6 +54,7 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
     deleteBlock,
     saveBlock,
     fillOpportunityWithTask,
+    setActiveTab,
     showToast,
   } = useApp();
 
@@ -58,6 +62,7 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
   const [cameraTrigger, setCameraTrigger] = useState(0);
   const [domainFilter, setDomainFilter] = useState<string>('all');
   const [selectedHit, setSelectedHit] = useState<SceneHitData | null>(null);
+  const [showFlowArcs, setShowFlowArcs] = useState(true);
 
   const weekDates = useMemo(() => getWeekDates(weekStart), [weekStart]);
   const weekBlocks = useMemo(() => {
@@ -76,6 +81,16 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
       : selectedHit?.type === 'opportunity'
         ? selectedHit.slot?.id ?? null
         : null;
+
+  const blockCorrelation = useMemo(() => {
+    if (selectedHit?.type !== 'block' || !selectedHit.block) return null;
+    return getCorrelatedBlocksForBlock(selectedHit.block, weekBlocks, projects, domains);
+  }, [selectedHit, weekBlocks, projects, domains]);
+
+  const relatedBlockIds = useMemo(() => {
+    if (!showFlowArcs || !blockCorrelation) return undefined;
+    return new Set(blockCorrelation.relatedBlocks.map((b) => b.id));
+  }, [showFlowArcs, blockCorrelation]);
 
   const triggerPreset = (preset: CameraPreset) => {
     setCameraPreset(preset);
@@ -282,6 +297,7 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
           cameraPreset={cameraPreset}
           cameraTrigger={cameraTrigger}
           selectedId={selectedId}
+          relatedBlockIds={relatedBlockIds}
           onSelect={setSelectedHit}
         />
 
@@ -335,7 +351,7 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
 
         {/* Floating Inspector Card */}
         {selectedHit && (
-          <div className="absolute right-3 top-3 z-20 w-80 max-w-[calc(100%-1.5rem)] rounded-2xl p-4 shadow-2xl glass-panel-strong">
+          <div className="absolute right-3 top-3 z-20 max-h-[calc(100%-1.5rem)] w-84 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl p-4 shadow-2xl glass-panel-strong">
             <div className="flex items-start justify-between gap-2">
               {selectedHit.type === 'block' && selectedHit.block && (
                 <div>
@@ -388,10 +404,11 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
             </div>
 
             {selectedHit.type === 'block' && selectedHit.block && (
-              <div className="mt-3 space-y-2">
+              <div className="mt-3 space-y-3">
                 {selectedHit.block.notes && (
                   <p className="rounded-lg p-2 text-xs opacity-80 soft-surface">{selectedHit.block.notes}</p>
                 )}
+
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     onClick={() => {
@@ -433,6 +450,85 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
                     <Trash2 className="h-3.5 w-3.5" /> Delete
                   </button>
                 </div>
+
+                {/* Live Block Correlation & 3D Flow Arcs Panel */}
+                {blockCorrelation && (
+                  <div className="space-y-2.5 border-t border-black/8 pt-3 dark:border-white/10">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-[11px] font-bold text-blue-700 dark:text-amber-300">
+                        <GitBranch className="h-3.5 w-3.5" />
+                        {blockCorrelation.relationLabel}
+                      </span>
+                      <button
+                        onClick={() => setShowFlowArcs((v) => !v)}
+                        className="rounded-md px-2 py-0.5 text-[10px] font-semibold soft-surface hover:opacity-100"
+                      >
+                        {showFlowArcs ? 'Hide 3D Arcs' : 'Show 3D Arcs'}
+                      </button>
+                    </div>
+
+                    <div className="text-[11px] opacity-75">
+                      <strong>{blockCorrelation.relatedBlocks.length}</strong> connected blocks this week ·{' '}
+                      <strong>{blockCorrelation.totalRelatedHours}h</strong> total flow
+                    </div>
+
+                    {blockCorrelation.relatedBlocks.length > 1 && (
+                      <div className="space-y-1">
+                        {blockCorrelation.relatedBlocks.map((rb) => {
+                          const isCurrent = rb.id === selectedHit.block?.id;
+                          const rbDom = domains.find((d) => d.id === rb.domainId);
+                          return (
+                            <button
+                              key={rb.id}
+                              onClick={() => setSelectedHit({ type: 'block', block: rb, domain: rbDom })}
+                              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] transition ${
+                                isCurrent
+                                  ? 'bg-blue-600/15 font-semibold text-blue-800 ring-1 ring-blue-500/30 dark:bg-amber-400/15 dark:text-amber-200'
+                                  : 'soft-surface hover:bg-blue-500/10'
+                              }`}
+                            >
+                              <span className="truncate">{rb.title}</span>
+                              <span className="shrink-0 opacity-70">{formatShortDay(rb.date).label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {blockCorrelation.sameDayBlocks.length > 0 && (
+                      <div className="pt-1">
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider opacity-60">
+                          Co-occurring on {formatShortDay(selectedHit.block.date).label}
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {blockCorrelation.sameDayBlocks.map((sb) => {
+                            const sbDom = domains.find((d) => d.id === sb.domainId);
+                            return (
+                              <button
+                                key={sb.id}
+                                onClick={() => setSelectedHit({ type: 'block', block: sb, domain: sbDom })}
+                                className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium soft-surface hover:bg-blue-500/15"
+                              >
+                                <span
+                                  className="h-1.5 w-1.5 rounded-full"
+                                  style={{ backgroundColor: sb.kind === 'wasted' ? '#D95353' : sbDom?.color ?? '#3B6FD8' }}
+                                />
+                                <span className="max-w-[120px] truncate">{sb.title}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      onClick={() => setActiveTab('projects')}
+                      className="w-full rounded-xl py-1.5 text-[11px] font-semibold text-blue-600 hover:bg-blue-500/10 dark:text-amber-300"
+                    >
+                      Open Full Frequency & Correlation Charts →
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 

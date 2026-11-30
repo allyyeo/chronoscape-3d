@@ -22,6 +22,7 @@ interface SceneViewportProps {
   cameraPreset: CameraPreset;
   cameraTrigger: number;
   selectedId: string | null;
+  relatedBlockIds?: Set<string>;
   onSelect: (hit: SceneHitData | null) => void;
 }
 
@@ -49,6 +50,7 @@ export const SceneViewport: React.FC<SceneViewportProps> = ({
   cameraPreset,
   cameraTrigger,
   selectedId,
+  relatedBlockIds,
   onSelect,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -251,15 +253,15 @@ export const SceneViewport: React.FC<SceneViewportProps> = ({
 
     const built =
       mode === 'city'
-        ? buildTimeCityScene({ weekStart, blocks, opportunities, domains, settings, theme, selectedId })
-        : buildSpatialCalendarScene({ weekStart, blocks, opportunities, domains, settings, theme, selectedId });
+        ? buildTimeCityScene({ weekStart, blocks, opportunities, domains, settings, theme, selectedId, relatedBlockIds })
+        : buildSpatialCalendarScene({ weekStart, blocks, opportunities, domains, settings, theme, selectedId, relatedBlockIds });
 
     scene.add(built.root);
     contentGroupRef.current = built.root;
     interactablesRef.current = built.interactables;
     animatedPadsRef.current = built.animatedPads;
     animatedHazardsRef.current = built.animatedHazards;
-  }, [mode, weekStart, blocks, opportunities, domains, settings, theme, selectedId]);
+  }, [mode, weekStart, blocks, opportunities, domains, settings, theme, selectedId, relatedBlockIds]);
 
   // Trigger camera preset animation
   useEffect(() => {

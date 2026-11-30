@@ -38,6 +38,51 @@ function makeTextSprite(text: string, color: string, scaleX = 2.4, scaleY = 0.65
   return sprite;
 }
 
+function addCorrelationArcs(
+  root: THREE.Group,
+  anchors: Array<{ block: TimeBlock; pos: THREE.Vector3 }>,
+  colorHex: string,
+) {
+  if (anchors.length < 2) return;
+  const sorted = [...anchors].sort((a, b) => {
+    if (a.block.date !== b.block.date) return a.block.date.localeCompare(b.block.date);
+    return (a.block.actualStartMin ?? a.block.plannedStartMin) - (b.block.actualStartMin ?? b.block.plannedStartMin);
+  });
+
+  const arcColor = new THREE.Color(colorHex);
+  const tubeMat = new THREE.MeshStandardMaterial({
+    color: arcColor,
+    emissive: arcColor,
+    emissiveIntensity: 0.35,
+    roughness: 0.3,
+    transparent: true,
+    opacity: 0.85,
+  });
+
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const p1 = sorted[i].pos;
+    const p2 = sorted[i + 1].pos;
+    const dist = p1.distanceTo(p2);
+    const mid = new THREE.Vector3(
+      (p1.x + p2.x) / 2,
+      Math.max(p1.y, p2.y) + Math.min(3.2, 0.9 + dist * 0.16),
+      (p1.z + p2.z) / 2,
+    );
+    const curve = new THREE.QuadraticBezierCurve3(p1, mid, p2);
+    const tubeGeo = new THREE.TubeGeometry(curve, 24, 0.065, 8, false);
+    const tube = new THREE.Mesh(tubeGeo, tubeMat);
+    root.add(tube);
+
+    // Small glowing node bead at each anchor
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), tubeMat);
+    bead.position.copy(p1);
+    root.add(bead);
+  }
+  const lastBead = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 12), tubeMat);
+  lastBead.position.copy(sorted[sorted.length - 1].pos);
+  root.add(lastBead);
+}
+
 /**
  * WARM ARCHITECTURAL 3D TIME-CITY BUILDER
  * Feels like a sunlit architectural maquette: warm stone base, linen avenues,
@@ -52,8 +97,9 @@ export function buildTimeCityScene(opts: {
   settings: UserSettings;
   theme: ThemeMode;
   selectedId?: string | null;
+  relatedBlockIds?: Set<string>;
 }): BuiltSceneArtifacts {
-  const { weekStart, blocks, opportunities, domains, settings, theme, selectedId } = opts;
+  const { weekStart, blocks, opportunities, domains, settings, theme, selectedId, relatedBlockIds } = opts;
   const root = new THREE.Group();
   const interactables: THREE.Object3D[] = [];
   const animatedPads: THREE.Mesh[] = [];
@@ -189,6 +235,10 @@ export function buildTimeCityScene(opts: {
     root.add(line);
   }
 
+  const hasCorrelationFocus = Boolean(relatedBlockIds && relatedBlockIds.size > 0);
+  const correlationAnchors: Array<{ block: TimeBlock; pos: THREE.Vector3 }> = [];
+  let arcColorHex = '#D98A2B';
+
   // Render Time Blocks as Tactile Matte Architectural Blocks
   for (const block of blocks) {
     const dayIdx = dates.indexOf(block.date);
@@ -205,34 +255,46 @@ export function buildTimeCityScene(opts: {
     const domain = domainMap.get(block.domainId);
     const wasted = isWastedBlock(block);
     const isSelected = selectedId === block.id;
+    const isCorrelated = Boolean(relatedBlockIds?.has(block.id));
+    const dimmed = hasCorrelationFocus && !isCorrelated;
 
     const height = Math.min(5.6, Math.max(0.55, (durationMin / 60) * 1.45));
 
+    if (isSelected) {
+      arcColorHex = wasted ? '#D95353' : (domain?.color ?? '#3B6FD8');
+    }
+
     if (wasted) {
-      // Warm terracotta drift block (slightly low & tilted to signify drift naturally)
       const geo = new THREE.BoxGeometry(1.48, height * 0.78, depth);
       const mat = new THREE.MeshStandardMaterial({
         color: 0xd95353,
         emissive: 0xd95353,
-        emissiveIntensity: isSelected ? 0.35 : 0.08,
+        emissiveIntensity: isSelected ? 0.38 : isCorrelated ? 0.2 : 0.06,
         roughness: 0.65,
         metalness: 0.04,
         transparent: true,
-        opacity: 0.88,
+        opacity: dimmed ? 0.22 : 0.9,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set(x, 0.06 + (height * 0.78) / 2, zCenter);
       mesh.rotation.y = 0.04;
-      mesh.castShadow = true;
+      mesh.castShadow = !dimmed;
       mesh.receiveShadow = true;
       mesh.userData = { type: 'block', block, domain } satisfies SceneHitData;
       root.add(mesh);
       interactables.push(mesh);
-      animatedHazards.push(mesh);
+      if (!dimmed) animatedHazards.push(mesh);
+
+      if (isCorrelated) {
+        correlationAnchors.push({
+          block,
+          pos: new THREE.Vector3(x, 0.06 + height * 0.78 + 0.15, zCenter),
+        });
+      }
 
       const wire = new THREE.LineSegments(
         new THREE.EdgesGeometry(geo),
-        new THREE.LineBasicMaterial({ color: 0xfca5a5, transparent: true, opacity: 0.7 }),
+        new THREE.LineBasicMaterial({ color: 0xfca5a5, transparent: true, opacity: dimmed ? 0.18 : 0.7 }),
       );
       wire.position.copy(mesh.position);
       wire.rotation.copy(mesh.rotation);
@@ -245,30 +307,44 @@ export function buildTimeCityScene(opts: {
       const towerMat = new THREE.MeshStandardMaterial({
         color: colorObj,
         emissive: colorObj,
-        emissiveIntensity: isSelected ? 0.3 : 0.04,
+        emissiveIntensity: isSelected ? 0.35 : isCorrelated ? 0.16 : 0.04,
         roughness: 0.42,
         metalness: 0.06,
+        transparent: dimmed,
+        opacity: dimmed ? 0.24 : 1,
       });
       const tower = new THREE.Mesh(towerGeo, towerMat);
       tower.position.set(x, 0.06 + height / 2, zCenter);
-      tower.castShadow = true;
+      tower.castShadow = !dimmed;
       tower.receiveShadow = true;
       tower.userData = { type: 'block', block, domain } satisfies SceneHitData;
       root.add(tower);
       interactables.push(tower);
 
-      // Soft warm cream architectural roof cap
+      if (isCorrelated) {
+        correlationAnchors.push({
+          block,
+          pos: new THREE.Vector3(x, 0.06 + height + 0.18, zCenter),
+        });
+      }
+
       const capGeo = new THREE.BoxGeometry(1.66, 0.08, depth + 0.04);
       const capMat = new THREE.MeshStandardMaterial({
         color: isSelected ? 0xffffff : isDark ? 0xf2efe9 : 0xfffcf7,
         roughness: 0.35,
         metalness: 0.05,
+        transparent: dimmed,
+        opacity: dimmed ? 0.24 : 1,
       });
       const cap = new THREE.Mesh(capGeo, capMat);
       cap.position.set(x, 0.06 + height + 0.04, zCenter);
-      cap.castShadow = true;
+      cap.castShadow = !dimmed;
       root.add(cap);
     }
+  }
+
+  if (hasCorrelationFocus) {
+    addCorrelationArcs(root, correlationAnchors, arcColorHex);
   }
 
   return { root, interactables, animatedPads, animatedHazards };
@@ -287,8 +363,9 @@ export function buildSpatialCalendarScene(opts: {
   settings: UserSettings;
   theme: ThemeMode;
   selectedId?: string | null;
+  relatedBlockIds?: Set<string>;
 }): BuiltSceneArtifacts {
-  const { weekStart, blocks, opportunities, domains, settings, theme, selectedId } = opts;
+  const { weekStart, blocks, opportunities, domains, settings, theme, selectedId, relatedBlockIds } = opts;
   const root = new THREE.Group();
   const interactables: THREE.Object3D[] = [];
   const animatedPads: THREE.Mesh[] = [];
@@ -396,6 +473,10 @@ export function buildSpatialCalendarScene(opts: {
     animatedPads.push(pad);
   }
 
+  const hasCorrelationFocus = Boolean(relatedBlockIds && relatedBlockIds.size > 0);
+  const correlationAnchors: Array<{ block: TimeBlock; pos: THREE.Vector3 }> = [];
+  let arcColorHex = '#D98A2B';
+
   // Elevated tactile schedule tiles
   for (const block of blocks) {
     const dayIdx = dates.indexOf(block.date);
@@ -411,27 +492,43 @@ export function buildSpatialCalendarScene(opts: {
     const domain = domainMap.get(block.domainId);
     const wasted = isWastedBlock(block);
     const isSelected = selectedId === block.id;
+    const isCorrelated = Boolean(relatedBlockIds?.has(block.id));
+    const dimmed = hasCorrelationFocus && !isCorrelated;
 
     const colorHex = wasted ? '#D95353' : block.kind === 'break' ? '#94a3b8' : (domain?.color ?? '#3B6FD8');
+    if (isSelected) arcColorHex = colorHex;
     const colorObj = new THREE.Color(colorHex);
-    const elevation = isSelected ? 0.8 : wasted ? 0.4 : 0.54;
+    const elevation = isSelected ? 0.85 : isCorrelated ? 0.68 : wasted ? 0.4 : 0.54;
 
     const slabGeo = new THREE.BoxGeometry(colW - 0.38, 0.34, len);
     const slabMat = new THREE.MeshStandardMaterial({
       color: colorObj,
       emissive: colorObj,
-      emissiveIntensity: isSelected ? 0.28 : 0.04,
+      emissiveIntensity: isSelected ? 0.32 : isCorrelated ? 0.16 : 0.04,
       roughness: 0.45,
       metalness: 0.05,
+      transparent: dimmed,
+      opacity: dimmed ? 0.22 : 1,
     });
     const slab = new THREE.Mesh(slabGeo, slabMat);
     slab.position.set(x, elevation, zCenter);
-    slab.castShadow = true;
+    slab.castShadow = !dimmed;
     slab.receiveShadow = true;
     slab.userData = { type: 'block', block, domain } satisfies SceneHitData;
     root.add(slab);
     interactables.push(slab);
-    if (wasted) animatedHazards.push(slab);
+    if (wasted && !dimmed) animatedHazards.push(slab);
+
+    if (isCorrelated) {
+      correlationAnchors.push({
+        block,
+        pos: new THREE.Vector3(x, elevation + 0.28, zCenter),
+      });
+    }
+  }
+
+  if (hasCorrelationFocus) {
+    addCorrelationArcs(root, correlationAnchors, arcColorHex);
   }
 
   return { root, interactables, animatedPads, animatedHazards };

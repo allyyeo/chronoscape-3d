@@ -4,7 +4,7 @@ import { useApp } from '../../context/AppContext';
 import { DEMO_PERSONAS } from '../../db/defaults';
 import { getEffectiveInterval, isWastedBlock } from '../../engine/timeAudit';
 import type { TimeBlock } from '../../types/models';
-import { formatDuration, formatMinutes, formatShortDay, getWeekDates } from '../../utils/dateUtils';
+import { formatMinutes, formatShortDay, getWeekDates } from '../../utils/dateUtils';
 
 type VisualMode = 'sankey' | 'hub_spoke' | 'heatmap' | 'treemap' | 'quadrant';
 
@@ -533,11 +533,11 @@ const HubAndSpokeDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks 
 /* -------------------------------------------------------------------------- */
 const TimeHeatMap: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks }) => {
   const { domains, settings, weekStart } = useApp();
+  const [axisMode, setAxisMode] = useState<'day_hour' | 'hour_day' | 'domain_day'>('day_hour');
   const [hoveredCell, setHoveredCell] = useState<{
-    dayLabel: string;
-    hourLabel: string;
-    block?: TimeBlock;
-    domainName?: string;
+    rowLabel: string;
+    colLabel: string;
+    detail: string;
   } | null>(null);
 
   const weekDates = useMemo(() => getWeekDates(weekStart), [weekStart]);
@@ -549,8 +549,7 @@ const TimeHeatMap: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks }) => {
     return list;
   }, [settings.dayStartHour, settings.dayEndHour]);
 
-  // For each (date, hour), find the overlapping block and coverage ratio (0..1)
-  const getCellData = (date: string, hour: number) => {
+  const getHourCell = (date: string, hour: number) => {
     const hStart = hour * 60;
     const hEnd = (hour + 1) * 60;
     let bestBlock: TimeBlock | undefined;
@@ -565,114 +564,230 @@ const TimeHeatMap: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks }) => {
         bestBlock = b;
       }
     }
-
     return { block: bestBlock, intensity: maxOverlap / 60 };
+  };
+
+  const domainRows = useMemo(
+    () => [
+      ...domains.map((d) => ({ id: d.id, label: d.name, color: d.color, isWasted: false })),
+      { id: '__wasted__', label: 'Distraction / Drift', color: '#D95353', isWasted: true },
+    ],
+    [domains],
+  );
+
+  const getDomainDayHours = (rowId: string, isWastedRow: boolean, date: string) => {
+    let mins = 0;
+    for (const b of weekBlocks) {
+      if (b.date !== date || b.reviewStatus === 'missed') continue;
+      const w = isWastedBlock(b);
+      if ((isWastedRow && w) || (!isWastedRow && !w && b.domainId === rowId)) {
+        const eff = getEffectiveInterval(b);
+        mins += Math.max(0, eff.end - eff.start);
+      }
+    }
+    return Number((mins / 60).toFixed(1));
   };
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded bg-[#3B6FD8]" /> Deep Focus (High)
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded bg-[#2D9B78]" /> Fitness / Health
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded bg-[#D95353]" /> Distraction / Drift
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded border border-teal-500/40 bg-teal-500/10" /> Open Opportunity
-          </span>
+        {/* Axis Mode Selector */}
+        <div className="flex flex-wrap items-center gap-1 rounded-xl p-1 soft-surface">
+          <span className="px-2 text-[11px] font-bold opacity-65">Axes:</span>
+          {(
+            [
+              { id: 'day_hour', label: 'Days × Hours' },
+              { id: 'hour_day', label: 'Hours × Days' },
+              { id: 'domain_day', label: 'Domains × Days' },
+            ] as const
+          ).map((ax) => (
+            <button
+              key={ax.id}
+              onClick={() => setAxisMode(ax.id)}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                axisMode === ax.id ? 'bg-blue-600 text-white shadow-sm' : 'opacity-75 hover:opacity-100'
+              }`}
+            >
+              {ax.label}
+            </button>
+          ))}
         </div>
 
         <div className="min-h-[24px] text-xs font-semibold text-blue-700 dark:text-amber-300">
           {hoveredCell ? (
-            hoveredCell.block ? (
-              <span>
-                {hoveredCell.dayLabel} {hoveredCell.hourLabel} — {hoveredCell.block.title} ({hoveredCell.domainName})
-              </span>
-            ) : (
-              <span className="text-teal-700 dark:text-teal-300">
-                {hoveredCell.dayLabel} {hoveredCell.hourLabel} — Open Opportunity Slot
-              </span>
-            )
+            <span>
+              {hoveredCell.rowLabel} · {hoveredCell.colLabel} — {hoveredCell.detail}
+            </span>
           ) : (
-            <span className="opacity-55">Hover any hour cell to inspect</span>
+            <span className="opacity-55">Hover any cell to inspect</span>
           )}
         </div>
       </div>
 
       <div className="overflow-x-auto rounded-2xl p-4 soft-surface">
-        <div className="min-w-[680px]">
-          {/* Hour Headers */}
-          <div
-            className="mb-1.5 grid items-center gap-1 text-[10px] font-semibold opacity-65"
-            style={{ gridTemplateColumns: `82px repeat(${hours.length}, minmax(0, 1fr))` }}
-          >
-            <span>Day / Hour</span>
-            {hours.map((h) => (
-              <span key={h} className="text-center">
-                {String(h).padStart(2, '0')}
-              </span>
-            ))}
+        {axisMode === 'day_hour' && (
+          <div className="min-w-[680px]">
+            <div
+              className="mb-1.5 grid items-center gap-1 text-[10px] font-semibold opacity-65"
+              style={{ gridTemplateColumns: `82px repeat(${hours.length}, minmax(0, 1fr))` }}
+            >
+              <span>Day \ Hour</span>
+              {hours.map((h) => (
+                <span key={h} className="text-center">
+                  {String(h).padStart(2, '0')}
+                </span>
+              ))}
+            </div>
+            <div className="space-y-1.5">
+              {weekDates.map((dk) => {
+                const dayInfo = formatShortDay(dk);
+                return (
+                  <div
+                    key={dk}
+                    className="grid items-center gap-1"
+                    style={{ gridTemplateColumns: `82px repeat(${hours.length}, minmax(0, 1fr))` }}
+                  >
+                    <span className="text-xs font-bold">{dayInfo.label}</span>
+                    {hours.map((h) => {
+                      const { block, intensity } = getHourCell(dk, h);
+                      const wasted = block ? isWastedBlock(block) : false;
+                      const dom = block ? domainMap.get(block.domainId) : undefined;
+                      const bgColor = block ? (wasted ? '#D95353' : dom?.color ?? '#3B6FD8') : undefined;
+                      return (
+                        <div
+                          key={`${dk}_${h}`}
+                          onMouseEnter={() =>
+                            setHoveredCell({
+                              rowLabel: dayInfo.label,
+                              colLabel: formatMinutes(h * 60),
+                              detail: block
+                                ? `${block.title} (${wasted ? 'Drift' : dom?.name ?? 'General'})`
+                                : 'Open Opportunity',
+                            })
+                          }
+                          onMouseLeave={() => setHoveredCell(null)}
+                          className="h-9 rounded-lg border border-black/5 transition-transform hover:scale-105 dark:border-white/5"
+                          style={
+                            bgColor
+                              ? { backgroundColor: bgColor, opacity: Math.max(0.38, Math.min(1, intensity + 0.18)) }
+                              : { backgroundColor: 'rgba(42, 157, 176, 0.09)' }
+                          }
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
           </div>
+        )}
 
-          {/* 7 Day Rows */}
-          <div className="space-y-1.5">
-            {weekDates.map((dk) => {
-              const dayInfo = formatShortDay(dk);
-              return (
+        {axisMode === 'hour_day' && (
+          <div className="min-w-[560px]">
+            <div
+              className="mb-1.5 grid items-center gap-1.5 text-[11px] font-bold opacity-75"
+              style={{ gridTemplateColumns: `72px repeat(${weekDates.length}, minmax(0, 1fr))` }}
+            >
+              <span>Hour \ Day</span>
+              {weekDates.map((dk) => (
+                <span key={dk} className="text-center">
+                  {formatShortDay(dk).label}
+                </span>
+              ))}
+            </div>
+            <div className="space-y-1">
+              {hours.map((h) => (
                 <div
-                  key={dk}
-                  className="grid items-center gap-1"
-                  style={{ gridTemplateColumns: `82px repeat(${hours.length}, minmax(0, 1fr))` }}
+                  key={h}
+                  className="grid items-center gap-1.5"
+                  style={{ gridTemplateColumns: `72px repeat(${weekDates.length}, minmax(0, 1fr))` }}
                 >
-                  <span className="text-xs font-bold">{dayInfo.label}</span>
-                  {hours.map((h) => {
-                    const { block, intensity } = getCellData(dk, h);
+                  <span className="text-[11px] font-semibold opacity-70">{formatMinutes(h * 60)}</span>
+                  {weekDates.map((dk) => {
+                    const { block, intensity } = getHourCell(dk, h);
                     const wasted = block ? isWastedBlock(block) : false;
                     const dom = block ? domainMap.get(block.domainId) : undefined;
-                    const bgColor = block
-                      ? wasted
-                        ? '#D95353'
-                        : dom?.color ?? '#3B6FD8'
-                      : undefined;
-
+                    const bgColor = block ? (wasted ? '#D95353' : dom?.color ?? '#3B6FD8') : undefined;
                     return (
                       <div
-                        key={`${dk}_${h}`}
+                        key={`${h}_${dk}`}
                         onMouseEnter={() =>
                           setHoveredCell({
-                            dayLabel: dayInfo.label,
-                            hourLabel: formatMinutes(h * 60),
-                            block,
-                            domainName: wasted ? 'Distraction / Drift' : dom?.name ?? 'General',
+                            rowLabel: formatMinutes(h * 60),
+                            colLabel: formatShortDay(dk).label,
+                            detail: block ? block.title : 'Open Opportunity',
                           })
                         }
                         onMouseLeave={() => setHoveredCell(null)}
-                        className="h-9 rounded-lg border border-black/5 transition-transform hover:scale-105 dark:border-white/5"
+                        className="h-6 rounded-md border border-black/5 transition-transform hover:scale-[1.03] dark:border-white/5"
                         style={
                           bgColor
                             ? { backgroundColor: bgColor, opacity: Math.max(0.38, Math.min(1, intensity + 0.18)) }
-                            : { backgroundColor: 'rgba(42, 157, 176, 0.09)' }
-                        }
-                        title={
-                          block
-                            ? `${block.title} (${formatDuration(
-                                getEffectiveInterval(block).end - getEffectiveInterval(block).start,
-                              )})`
-                            : 'Open Opportunity'
+                            : { backgroundColor: 'rgba(42, 157, 176, 0.08)' }
                         }
                       />
                     );
                   })}
                 </div>
-              );
-            })}
+              ))}
+            </div>
           </div>
-        </div>
+        )}
+
+        {axisMode === 'domain_day' && (
+          <div className="min-w-[600px]">
+            <div
+              className="mb-2 grid items-center gap-1.5 text-[11px] font-bold opacity-75"
+              style={{ gridTemplateColumns: `150px repeat(${weekDates.length}, minmax(0, 1fr))` }}
+            >
+              <span>Domain \ Day</span>
+              {weekDates.map((dk) => (
+                <span key={dk} className="text-center">
+                  {formatShortDay(dk).label}
+                </span>
+              ))}
+            </div>
+            <div className="space-y-2">
+              {domainRows.map((row) => (
+                <div
+                  key={row.id}
+                  className="grid items-center gap-1.5"
+                  style={{ gridTemplateColumns: `150px repeat(${weekDates.length}, minmax(0, 1fr))` }}
+                >
+                  <span className="flex items-center gap-2 truncate text-xs font-bold">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: row.color }} />
+                    <span className="truncate">{row.label}</span>
+                  </span>
+                  {weekDates.map((dk) => {
+                    const hrs = getDomainDayHours(row.id, row.isWasted, dk);
+                    const opacity = hrs === 0 ? 0.08 : Math.min(1, 0.25 + hrs / 5);
+                    return (
+                      <div
+                        key={`${row.id}_${dk}`}
+                        onMouseEnter={() =>
+                          setHoveredCell({
+                            rowLabel: row.label,
+                            colLabel: formatShortDay(dk).label,
+                            detail: hrs > 0 ? `${hrs}h logged` : '0h',
+                          })
+                        }
+                        onMouseLeave={() => setHoveredCell(null)}
+                        className="flex h-11 items-center justify-center rounded-xl text-xs font-bold transition-transform hover:scale-105"
+                        style={{
+                          backgroundColor: row.color,
+                          opacity,
+                          color: hrs > 0 ? '#ffffff' : 'transparent',
+                        }}
+                      >
+                        {hrs > 0 ? `${hrs}h` : '·'}
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -731,10 +846,12 @@ function layoutSliceDice(
 
 const TreeMapDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks }) => {
   const { domains, projects } = useApp();
+  const [groupBy, setGroupBy] = useState<'project' | 'domain' | 'weekday'>('project');
   const [hovered, setHovered] = useState<TreeRect | null>(null);
 
   const rects = useMemo(() => {
     const domMap = new Map(domains.map((d) => [d.id, d]));
+    const dayPalette = ['#3B6FD8', '#2D9B78', '#7C5CBF', '#D98A2B', '#0EA5A4', '#EC4899', '#64748B'];
     const groups = new Map<
       string,
       { id: string; label: string; sub: string; color: string; hours: number }
@@ -748,23 +865,40 @@ const TreeMapDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks }) =
       const dom = domMap.get(b.domainId);
       const proj = b.projectId ? projects.find((p) => p.id === b.projectId) : undefined;
 
-      const key = wasted ? `wasted_${b.title}` : proj ? `proj_${proj.id}` : `dom_${b.domainId}_${b.title}`;
+      let key = '';
+      let label = '';
+      let sub = '';
+      let color = '#3B6FD8';
+
+      if (groupBy === 'domain') {
+        key = wasted ? '__wasted__' : b.domainId;
+        label = wasted ? 'Distraction / Drift' : dom?.name ?? 'General';
+        sub = 'Life Domain';
+        color = wasted ? '#D95353' : dom?.color ?? '#3B6FD8';
+      } else if (groupBy === 'weekday') {
+        const info = formatShortDay(b.date);
+        key = b.date;
+        label = info.label;
+        sub = 'Day of Week';
+        const dIdx = new Date(b.date).getDay();
+        color = dayPalette[dIdx % dayPalette.length];
+      } else {
+        key = wasted ? `wasted_${b.title}` : proj ? `proj_${proj.id}` : `dom_${b.domainId}_${b.title}`;
+        label = wasted ? b.title : proj ? proj.title : b.title;
+        sub = wasted ? 'Distraction / Drift' : dom?.name ?? 'General';
+        color = wasted ? '#D95353' : dom?.color ?? '#3B6FD8';
+      }
+
       const existing = groups.get(key);
       if (existing) {
         existing.hours = Number((existing.hours + hrs).toFixed(1));
       } else {
-        groups.set(key, {
-          id: key,
-          label: wasted ? b.title : proj ? proj.title : b.title,
-          sub: wasted ? 'Distraction / Drift' : dom?.name ?? 'General',
-          color: wasted ? '#D95353' : dom?.color ?? '#3B6FD8',
-          hours: Number(hrs.toFixed(1)),
-        });
+        groups.set(key, { id: key, label, sub, color, hours: Number(hrs.toFixed(1)) });
       }
     }
 
-    return layoutSliceDice(Array.from(groups.values()), 8, 8, 904, 404);
-  }, [weekBlocks, domains, projects]);
+    return layoutSliceDice(Array.from(groups.values()), 28, 10, 884, 384);
+  }, [weekBlocks, domains, projects, groupBy]);
 
   const totalHours = useMemo(
     () => Number(rects.reduce((s, r) => s + r.hours, 0).toFixed(1)),
@@ -774,18 +908,61 @@ const TreeMapDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks }) =
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="opacity-75">
-          Area of each tile represents its exact share of your <strong>{totalHours}h</strong> logged this week.
-        </span>
-        {hovered && (
+        <div className="flex flex-wrap items-center gap-1 rounded-xl p-1 soft-surface">
+          <span className="px-2 text-[11px] font-bold opacity-65">Axis / Group:</span>
+          {(
+            [
+              { id: 'project', label: 'By Project / Activity' },
+              { id: 'domain', label: 'By Life Domain' },
+              { id: 'weekday', label: 'By Day of Week' },
+            ] as const
+          ).map((g) => (
+            <button
+              key={g.id}
+              onClick={() => setGroupBy(g.id)}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                groupBy === g.id ? 'bg-blue-600 text-white shadow-sm' : 'opacity-75 hover:opacity-100'
+              }`}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
+        {hovered ? (
           <span className="rounded-full bg-blue-600/12 px-3 py-1 font-semibold text-blue-700 dark:bg-amber-400/15 dark:text-amber-300">
             {hovered.label} · {hovered.hours}h ({Math.round((hovered.hours / Math.max(1, totalHours)) * 100)}%) · {hovered.sub}
           </span>
+        ) : (
+          <span className="opacity-65">Total area = {totalHours}h logged</span>
         )}
       </div>
 
       <div className="overflow-x-auto rounded-2xl p-2 soft-surface">
-        <svg viewBox="0 0 920 420" className="h-[420px] min-w-[680px] w-full select-none">
+        <svg viewBox="0 0 920 426" className="h-[426px] min-w-[680px] w-full select-none">
+          {/* Proportion Axis Ticks along Bottom & Left */}
+          {[0, 25, 50, 75, 100].map((pct) => (
+            <text
+              key={`x_${pct}`}
+              x={28 + (pct / 100) * 884}
+              y={414}
+              textAnchor="middle"
+              className="fill-current text-[10px] font-semibold opacity-55"
+            >
+              {pct}%
+            </text>
+          ))}
+          {[0, 50, 100].map((pct) => (
+            <text
+              key={`y_${pct}`}
+              x={14}
+              y={394 - (pct / 100) * 384}
+              textAnchor="middle"
+              className="fill-current text-[9.5px] font-semibold opacity-55"
+            >
+              {pct}%
+            </text>
+          ))}
+
           {rects.map((r) => {
             const pct = Math.round((r.hours / Math.max(1, totalHours)) * 100);
             const showFullText = r.w > 95 && r.h > 56;
@@ -846,17 +1023,43 @@ const TreeMapDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks }) =
 };
 
 /* -------------------------------------------------------------------------- */
-/* 5. QUADRANT ANALYSIS: Strategic Value / Impact vs. Time Invested           */
+/* 5. QUADRANT ANALYSIS: Collision-Free Value vs. Time Matrix + Side Legend   */
 /* -------------------------------------------------------------------------- */
+type QuadrantAxisMetric = 'hours' | 'sessions' | 'avgMin' | 'value';
+
+const AXIS_LABELS: Record<QuadrantAxisMetric, { label: string; unit: string }> = {
+  hours: { label: 'Time Invested', unit: 'h' },
+  sessions: { label: 'Session Frequency', unit: 'x' },
+  avgMin: { label: 'Avg Session Length', unit: 'm' },
+  value: { label: 'Strategic Value', unit: '/100' },
+};
+
 const QuadrantAnalysisDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks }) => {
   const { domains, projects } = useApp();
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [xMetric, setXMetric] = useState<QuadrantAxisMetric>('hours');
+  const [yMetric, setYMetric] = useState<QuadrantAxisMetric>('value');
 
-  const points = useMemo(() => {
+  const x0 = 68;
+  const x1 = 680;
+  const y0 = 42;
+  const y1 = 402;
+  const midX = (x0 + x1) / 2;
+  const midY = (y0 + y1) / 2;
+
+  const { plotted, maxX, maxY } = useMemo(() => {
     const domMap = new Map(domains.map((d) => [d.id, d]));
     const items = new Map<
       string,
-      { id: string; label: string; color: string; hours: number; valueScore: number; category: string }
+      {
+        id: string;
+        label: string;
+        color: string;
+        hours: number;
+        sessions: number;
+        valueScore: number;
+        category: string;
+      }
     >();
 
     for (const b of weekBlocks) {
@@ -868,137 +1071,259 @@ const QuadrantAnalysisDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBl
       const proj = b.projectId ? projects.find((p) => p.id === b.projectId) : undefined;
 
       const key = wasted ? `w_${b.title}` : proj ? `p_${proj.id}` : `b_${b.title}`;
-      const baseValue = wasted
-        ? 15
-        : proj
-          ? 82
-          : b.reviewStatus === 'done'
-            ? 68
-            : b.kind === 'break'
-              ? 42
-              : 62;
+      const baseValue = wasted ? 18 : proj ? 84 : b.reviewStatus === 'done' ? 70 : b.kind === 'break' ? 40 : 60;
 
       const existing = items.get(key);
       if (existing) {
         existing.hours = Number((existing.hours + hrs).toFixed(1));
+        existing.sessions += 1;
       } else {
         items.set(key, {
           id: key,
           label: wasted ? b.title : proj ? proj.title : b.title,
           color: wasted ? '#D95353' : dom?.color ?? '#3B6FD8',
           hours: Number(hrs.toFixed(1)),
+          sessions: 1,
           valueScore: baseValue,
           category: wasted ? 'Distraction / Drift' : proj ? 'Strategic Project' : dom?.name ?? 'Activity',
         });
       }
     }
 
-    return Array.from(items.values());
-  }, [weekBlocks, domains, projects]);
+    const list = Array.from(items.values())
+      .map((it) => ({
+        ...it,
+        avgMin: Math.round((it.hours * 60) / Math.max(1, it.sessions)),
+      }))
+      .sort((a, b) => b.hours - a.hours);
 
-  const maxHours = Math.max(4, ...points.map((p) => p.hours));
-  const hoveredPt = points.find((p) => p.id === hoveredId) ?? null;
+    const getVal = (it: (typeof list)[number], m: QuadrantAxisMetric) =>
+      m === 'hours' ? it.hours : m === 'sessions' ? it.sessions : m === 'avgMin' ? it.avgMin : it.valueScore;
 
-  // Chart box: left=70, right=850, top=40, bottom=380
-  const x0 = 70;
-  const x1 = 850;
-  const y0 = 40;
-  const y1 = 380;
-  const midX = (x0 + x1) / 2;
-  const midY = (y0 + y1) / 2;
+    const mX = xMetric === 'value' ? 100 : Math.max(2, ...list.map((it) => getVal(it, xMetric)));
+    const mY = yMetric === 'value' ? 100 : Math.max(2, ...list.map((it) => getVal(it, yMetric)));
+
+    const nodes = list.map((pt, idx) => {
+      const xv = getVal(pt, xMetric);
+      const yv = getVal(pt, yMetric);
+      const r = Math.min(22, Math.max(14, 11 + pt.hours * 1.4));
+      const px = x0 + 36 + (xv / mX) * (x1 - x0 - 72);
+      const py = y1 - 32 - (yv / mY) * (y1 - y0 - 64);
+      const quadrant: 'Q1' | 'Q2' | 'Q3' | 'Q4' =
+        yv >= mY / 2 ? (xv >= mX / 2 ? 'Q1' : 'Q2') : xv >= mX / 2 ? 'Q3' : 'Q4';
+      return { ...pt, num: idx + 1, x: px, y: py, r, quadrant, xv, yv };
+    });
+
+    for (let iter = 0; iter < 24; iter++) {
+      for (let i = 0; i < nodes.length; i++) {
+        for (let j = i + 1; j < nodes.length; j++) {
+          const a = nodes[i];
+          const b = nodes[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy) || 0.1;
+          const minDist = a.r + b.r + 8;
+          if (dist < minDist) {
+            const push = (minDist - dist) / 2;
+            const nx = dx / dist;
+            const ny = dy / dist;
+            a.x = Math.max(x0 + a.r + 8, Math.min(x1 - a.r - 8, a.x - nx * push));
+            a.y = Math.max(y0 + a.r + 24, Math.min(y1 - a.r - 22, a.y - ny * push));
+            b.x = Math.max(x0 + b.r + 8, Math.min(x1 - b.r - 8, b.x + nx * push));
+            b.y = Math.max(y0 + b.r + 24, Math.min(y1 - b.r - 22, b.y + ny * push));
+          }
+        }
+      }
+    }
+
+    return { plotted: nodes, maxX: mX, maxY: mY };
+  }, [weekBlocks, domains, projects, xMetric, yMetric]);
+
+  const hoveredPt = plotted.find((p) => p.id === hoveredId) ?? null;
 
   return (
     <div className="space-y-3">
+      {/* Interactive X & Y Axis Selectors */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="opacity-75">
-          Plots every project & activity by <strong>Time Invested (X)</strong> vs. <strong>Strategic Value (Y)</strong> so you know what to protect, scale, or cut.
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 soft-surface">
+            <span className="font-bold opacity-65">X-Axis:</span>
+            <select
+              value={xMetric}
+              onChange={(e) => setXMetric(e.target.value as QuadrantAxisMetric)}
+              className="bg-transparent font-semibold outline-none"
+            >
+              {(Object.keys(AXIS_LABELS) as QuadrantAxisMetric[]).map((m) => (
+                <option key={m} value={m} className="text-slate-900">
+                  {AXIS_LABELS[m].label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 soft-surface">
+            <span className="font-bold opacity-65">Y-Axis:</span>
+            <select
+              value={yMetric}
+              onChange={(e) => setYMetric(e.target.value as QuadrantAxisMetric)}
+              className="bg-transparent font-semibold outline-none"
+            >
+              {(Object.keys(AXIS_LABELS) as QuadrantAxisMetric[]).map((m) => (
+                <option key={m} value={m} className="text-slate-900">
+                  {AXIS_LABELS[m].label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
         {hoveredPt && (
           <span className="rounded-full bg-blue-600/12 px-3 py-1 font-semibold text-blue-700 dark:bg-amber-400/15 dark:text-amber-300">
-            {hoveredPt.label} · {hoveredPt.hours}h · Value {hoveredPt.valueScore}/100 ({hoveredPt.category})
+            #{hoveredPt.num} {hoveredPt.label} · {AXIS_LABELS[xMetric].label}: {hoveredPt.xv}
+            {AXIS_LABELS[xMetric].unit} · {AXIS_LABELS[yMetric].label}: {hoveredPt.yv}
+            {AXIS_LABELS[yMetric].unit}
           </span>
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-2xl p-2 soft-surface">
-        <svg viewBox="0 0 920 430" className="h-[420px] min-w-[680px] w-full select-none">
-          {/* 4 Soft Quadrant Backgrounds */}
-          <rect x={x0} y={y0} width={midX - x0} height={midY - y0} fill="#2A9DB0" fillOpacity={0.07} />
-          <rect x={midX} y={y0} width={x1 - midX} height={midY - y0} fill="#2D9B78" fillOpacity={0.09} />
-          <rect x={x0} y={midY} width={midX - x0} height={y1 - midY} fill="#94a3b8" fillOpacity={0.06} />
-          <rect x={midX} y={midY} width={x1 - midX} height={y1 - midY} fill="#D95353" fillOpacity={0.08} />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <div className="overflow-x-auto rounded-2xl p-2 soft-surface xl:col-span-2">
+          <svg viewBox="0 0 710 456" className="h-[446px] min-w-[540px] w-full select-none">
+            <rect x={x0} y={y0} width={midX - x0} height={midY - y0} fill="#2A9DB0" fillOpacity={0.07} />
+            <rect x={midX} y={y0} width={x1 - midX} height={midY - y0} fill="#2D9B78" fillOpacity={0.09} />
+            <rect x={x0} y={midY} width={midX - x0} height={y1 - midY} fill="#94a3b8" fillOpacity={0.06} />
+            <rect x={midX} y={midY} width={x1 - midX} height={y1 - midY} fill="#D95353" fillOpacity={0.08} />
 
-          {/* Quadrant Divider Lines */}
-          <line x1={midX} y1={y0} x2={midX} y2={y1} stroke="currentColor" strokeOpacity="0.18" strokeDasharray="5 5" />
-          <line x1={x0} y1={midY} x2={x1} y2={midY} stroke="currentColor" strokeOpacity="0.18" strokeDasharray="5 5" />
-          <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill="none" stroke="currentColor" strokeOpacity="0.14" rx={8} />
+            <line x1={midX} y1={y0} x2={midX} y2={y1} stroke="currentColor" strokeOpacity="0.18" strokeDasharray="5 5" />
+            <line x1={x0} y1={midY} x2={x1} y2={midY} stroke="currentColor" strokeOpacity="0.18" strokeDasharray="5 5" />
+            <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill="none" stroke="currentColor" strokeOpacity="0.14" rx={10} />
 
-          {/* Quadrant Corner Titles */}
-          <text x={x0 + 12} y={y0 + 20} className="fill-teal-700 text-[11px] font-bold dark:fill-teal-300">
-            Q2: UNDER-INVESTED OPPORTUNITIES (High Value · Low Time)
-          </text>
-          <text x={x1 - 12} y={y0 + 20} textAnchor="end" className="fill-emerald-700 text-[11px] font-bold dark:fill-emerald-300">
-            Q1: CORE DRIVERS (High Value · High Time)
-          </text>
-          <text x={x0 + 12} y={y1 - 12} className="fill-current text-[11px] font-semibold opacity-55">
-            Q4: MAINTENANCE / BATCH (Low Value · Low Time)
-          </text>
-          <text x={x1 - 12} y={y1 - 12} textAnchor="end" className="fill-rose-700 text-[11px] font-bold dark:fill-rose-300">
-            Q3: TIME DRAINS / CUT OR AUTOMATE (Low Value · High Time)
-          </text>
+            <text x={x0 + 12} y={y0 + 19} className="fill-teal-700 text-[10.5px] font-bold dark:fill-teal-300">
+              Q2 · HIGH Y / LOW X
+            </text>
+            <text x={x1 - 12} y={y0 + 19} textAnchor="end" className="fill-emerald-700 text-[10.5px] font-bold dark:fill-emerald-300">
+              Q1 · HIGH Y / HIGH X
+            </text>
+            <text x={x0 + 12} y={y1 - 10} className="fill-current text-[10.5px] font-semibold opacity-60">
+              Q4 · LOW Y / LOW X
+            </text>
+            <text x={x1 - 12} y={y1 - 10} textAnchor="end" className="fill-rose-700 text-[10.5px] font-bold dark:fill-rose-300">
+              Q3 · LOW Y / HIGH X
+            </text>
 
-          {/* Axis Labels */}
-          <text x={midX} y={412} textAnchor="middle" className="fill-current text-[11px] font-bold opacity-70">
-            Time Invested This Week (0h → {maxHours}h) →
-          </text>
-          <text
-            x={24}
-            y={midY}
-            textAnchor="middle"
-            transform={`rotate(-90 24 ${midY})`}
-            className="fill-current text-[11px] font-bold opacity-70"
-          >
-            Strategic Value & Focus Alignment →
-          </text>
+            {/* Numeric X-Axis Ticks */}
+            {[0, 0.5, 1].map((t) => (
+              <text
+                key={`xt_${t}`}
+                x={x0 + t * (x1 - x0)}
+                y={y1 + 16}
+                textAnchor="middle"
+                className="fill-current text-[10px] font-semibold opacity-60"
+              >
+                {Math.round(maxX * t * 10) / 10}
+                {AXIS_LABELS[xMetric].unit}
+              </text>
+            ))}
 
-          {/* Plotted Activity Bubbles */}
-          {points.map((pt, idx) => {
-            const px = x0 + 36 + (pt.hours / maxHours) * (x1 - x0 - 72);
-            // Small deterministic jitter so identical-score items never overlap completely
-            const jitterY = ((idx % 3) - 1) * 14;
-            const py = y1 - 24 - (pt.valueScore / 100) * (y1 - y0 - 48) + jitterY;
-            const r = Math.min(26, Math.max(11, 9 + pt.hours * 1.9));
+            {/* Numeric Y-Axis Ticks */}
+            {[0, 0.5, 1].map((t) => (
+              <text
+                key={`yt_${t}`}
+                x={x0 - 8}
+                y={y1 - t * (y1 - y0) + 4}
+                textAnchor="end"
+                className="fill-current text-[10px] font-semibold opacity-60"
+              >
+                {Math.round(maxY * t)}
+              </text>
+            ))}
+
+            {/* Axis Titles */}
+            <text x={midX} y={442} textAnchor="middle" className="fill-current text-[11px] font-bold opacity-75">
+              {AXIS_LABELS[xMetric].label} →
+            </text>
+            <text
+              x={18}
+              y={midY}
+              textAnchor="middle"
+              transform={`rotate(-90 18 ${midY})`}
+              className="fill-current text-[11px] font-bold opacity-75"
+            >
+              {AXIS_LABELS[yMetric].label} →
+            </text>
+
+            {plotted.map((pt) => {
+              const isHov = hoveredId === pt.id;
+              const muted = hoveredId !== null && !isHov;
+              return (
+                <g
+                  key={pt.id}
+                  transform={`translate(${pt.x}, ${pt.y})`}
+                  onMouseEnter={() => setHoveredId(pt.id)}
+                  onMouseLeave={() => setHoveredId(null)}
+                  className="cursor-pointer"
+                  style={{ opacity: muted ? 0.35 : 1, transition: 'opacity 0.18s ease' }}
+                >
+                  <circle
+                    r={isHov ? pt.r + 4 : pt.r}
+                    fill={pt.color}
+                    fillOpacity={0.92}
+                    stroke="#ffffff"
+                    strokeWidth={2.5}
+                  />
+                  <text y={4} textAnchor="middle" fill="#ffffff" className="text-[11px] font-extrabold">
+                    {pt.num}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        <div className="max-h-[456px] space-y-2 overflow-y-auto rounded-2xl p-3.5 soft-surface">
+          <div className="text-xs font-bold">Plotted Items ({plotted.length})</div>
+          {plotted.map((pt) => {
             const isHov = hoveredId === pt.id;
+            const qBadge =
+              pt.quadrant === 'Q1'
+                ? 'bg-emerald-600/15 text-emerald-700 dark:text-emerald-300'
+                : pt.quadrant === 'Q2'
+                  ? 'bg-teal-600/15 text-teal-700 dark:text-teal-300'
+                  : pt.quadrant === 'Q3'
+                    ? 'bg-rose-600/15 text-rose-700 dark:text-rose-300'
+                    : 'bg-slate-500/15 text-slate-600 dark:text-slate-300';
 
             return (
-              <g
-                key={pt.id}
-                transform={`translate(${px}, ${py})`}
+              <div
+                key={`leg_${pt.id}`}
                 onMouseEnter={() => setHoveredId(pt.id)}
                 onMouseLeave={() => setHoveredId(null)}
-                className="cursor-pointer"
+                className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs transition ${
+                  isHov ? 'bg-blue-600/12 ring-1 ring-blue-500/35' : 'bg-white/75 dark:bg-white/5'
+                }`}
               >
-                <circle
-                  r={isHov ? r + 4 : r}
-                  fill={pt.color}
-                  fillOpacity={0.85}
-                  stroke="#ffffff"
-                  strokeWidth={2}
-                />
-                <text
-                  y={-r - 6}
-                  textAnchor="middle"
-                  className="fill-current text-[10px] font-semibold"
-                >
-                  {pt.label.length > 18 ? `${pt.label.slice(0, 17)}…` : pt.label}
-                </text>
-                <text y={3} textAnchor="middle" fill="#ffffff" className="text-[9px] font-bold">
-                  {pt.hours}h
-                </text>
-              </g>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
+                    style={{ backgroundColor: pt.color }}
+                  >
+                    {pt.num}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold">{pt.label}</div>
+                    <div className="text-[10.5px] opacity-65">
+                      {pt.xv}
+                      {AXIS_LABELS[xMetric].unit} · {pt.yv}
+                      {AXIS_LABELS[yMetric].unit}
+                    </div>
+                  </div>
+                </div>
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${qBadge}`}>
+                  {pt.quadrant}
+                </span>
+              </div>
             );
           })}
-        </svg>
+        </div>
       </div>
     </div>
   );

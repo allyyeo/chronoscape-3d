@@ -16,3 +16,4 @@ ios/
 # Editor / OS
 .DS_Store
 *.log
+tsconfig.tsbuildinfo

@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { DEMO_PERSONAS } from '../../db/defaults';
 import { repository } from '../../db/repository';
 import { exportBlocksToICS, parseICSToBlocks, syncWithGoogleCalendar } from '../../services/calendarSync';
 import type { ExportPayload } from '../../types/models';
@@ -32,7 +33,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
     saveDomain,
     deleteDomain,
     saveBlocksBulk,
-    loadSampleWeek,
+    loadPersona,
     resetAllData,
     importBackup,
     showToast,
@@ -163,20 +164,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
               <span>Theme Mode</span>
               <div className="flex gap-1.5">
                 <button
-                  onClick={() => updateSettings({ theme: 'dark' })}
-                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold ${
-                    settings.theme === 'dark' ? 'bg-blue-500 text-white' : 'bg-white/10 opacity-75'
-                  }`}
-                >
-                  <Moon className="h-3.5 w-3.5" /> Obsidian Dark
-                </button>
-                <button
                   onClick={() => updateSettings({ theme: 'light' })}
                   className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold ${
-                    settings.theme === 'light' ? 'bg-blue-500 text-white' : 'bg-white/10 opacity-75'
+                    settings.theme === 'light' ? 'bg-blue-600 text-white' : 'soft-surface opacity-75'
                   }`}
                 >
-                  <Sun className="h-3.5 w-3.5" /> Studio Light
+                  <Sun className="h-3.5 w-3.5" /> Warm Daylight
+                </button>
+                <button
+                  onClick={() => updateSettings({ theme: 'dark' })}
+                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold ${
+                    settings.theme === 'dark' ? 'bg-blue-600 text-white' : 'soft-surface opacity-75'
+                  }`}
+                >
+                  <Moon className="h-3.5 w-3.5" /> Warm Dusk
                 </button>
               </div>
             </div>
@@ -353,15 +354,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose }) => {
                 onChange={handleImportJSON}
                 className="hidden"
               />
-              <button
-                onClick={async () => {
-                  await loadSampleWeek();
-                  onClose();
-                }}
-                className="flex items-center gap-1.5 rounded-xl bg-cyan-500/20 px-3 py-2 font-semibold text-cyan-300 hover:bg-cyan-500/30"
-              >
-                <Sparkles className="h-3.5 w-3.5" /> Load Sample Week
-              </button>
+              {DEMO_PERSONAS.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={async () => {
+                    await loadPersona(p.id);
+                    onClose();
+                  }}
+                  className="flex items-center gap-1.5 rounded-xl bg-amber-600/15 px-3 py-2 font-semibold text-amber-800 hover:bg-amber-600/25 dark:text-amber-300"
+                >
+                  <Sparkles className="h-3.5 w-3.5" /> {p.label} Demo
+                </button>
+              ))}
               <button
                 onClick={async () => {
                   if (window.confirm('Clear all schedules, projects, and tasks?')) {

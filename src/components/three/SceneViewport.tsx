@@ -106,19 +106,20 @@ export const SceneViewport: React.FC<SceneViewportProps> = ({
     };
     controls.addEventListener('start', onUserStart);
 
-    // Lights
-    const ambient = new THREE.AmbientLight(0xffffff, 0.85);
-    scene.add(ambient);
+    // Warm natural studio lighting (sunlight + sky/ground bounce)
+    const hemi = new THREE.HemisphereLight(0xfffcf5, 0xd9d0c1, 1.05);
+    scene.add(hemi);
 
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
-    dirLight.position.set(14, 24, 16);
+    const dirLight = new THREE.DirectionalLight(0xfff6e8, 1.15);
+    dirLight.position.set(16, 26, 14);
     dirLight.castShadow = true;
     dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.bias = -0.0005;
     scene.add(dirLight);
 
-    const rimLight = new THREE.PointLight(0x38bdf8, 1.2, 50);
-    rimLight.position.set(-14, 10, -12);
-    scene.add(rimLight);
+    const fillLight = new THREE.DirectionalLight(0xe0ecff, 0.38);
+    fillLight.position.set(-14, 12, -12);
+    scene.add(fillLight);
 
     // Raycaster for hover + click
     const raycaster = new THREE.Raycaster();
@@ -235,7 +236,7 @@ export const SceneViewport: React.FC<SceneViewportProps> = ({
     const scene = sceneRef.current;
     if (!scene) return;
 
-    scene.fog = new THREE.FogExp2(theme === 'dark' ? 0x090d16 : 0xf2f5fa, 0.014);
+    scene.fog = new THREE.FogExp2(theme === 'dark' ? 0x16181d : 0xf6f3ee, 0.011);
 
     if (contentGroupRef.current) {
       scene.remove(contentGroupRef.current);

@@ -48,23 +48,23 @@ const Shell: React.FC = () => {
 
   return (
     <div className="min-h-screen pb-16 md:pb-0">
-      {/* Ambient Background Glows */}
+      {/* Soft Warm Ambient Tints */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-blue-600/15 blur-3xl" />
-        <div className="absolute -right-24 top-1/3 h-96 w-96 rounded-full bg-cyan-500/10 blur-3xl" />
-        <div className="absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-emerald-500/10 blur-3xl" />
+        <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-amber-400/10 blur-3xl" />
+        <div className="absolute -right-24 top-1/3 h-96 w-96 rounded-full bg-blue-500/8 blur-3xl" />
+        <div className="absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-emerald-500/8 blur-3xl" />
       </div>
 
       {/* Desktop Left Rail */}
-      <aside className="fixed bottom-0 left-0 top-0 z-30 hidden w-56 flex-col justify-between border-r border-white/10 p-4 glass-panel md:flex">
+      <aside className="fixed bottom-0 left-0 top-0 z-30 hidden w-56 flex-col justify-between border-r border-black/5 p-4 glass-panel dark:border-white/10 md:flex">
         <div>
           <div className="flex items-center gap-2.5 px-2 py-1">
-            <img src="/icon.svg" alt="ChronoScape 3D" className="h-8 w-8 rounded-xl shadow-md" />
+            <img src="/icon.svg" alt="ChronoScape 3D" className="h-8 w-8 rounded-xl shadow-sm" />
             <div>
               <h1 className="font-display text-base font-bold leading-tight tracking-tight">
-                ChronoScape <span className="text-cyan-400">3D</span>
+                ChronoScape <span className="text-amber-600 dark:text-amber-400">3D</span>
               </h1>
-              <p className="text-[10px] opacity-60">Personal Time OS</p>
+              <p className="text-[10px] opacity-65">Personal Time Studio</p>
             </div>
           </div>
 
@@ -78,8 +78,8 @@ const Shell: React.FC = () => {
                   onClick={() => setActiveTab(item.id)}
                   className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
                     active
-                      ? 'bg-gradient-to-r from-blue-500/25 to-cyan-500/15 text-blue-400 ring-1 ring-blue-400/30'
-                      : 'opacity-75 hover:bg-white/5 hover:opacity-100'
+                      ? 'bg-blue-600/12 text-blue-700 ring-1 ring-blue-600/20 dark:bg-amber-400/15 dark:text-amber-300 dark:ring-amber-400/25'
+                      : 'opacity-75 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/5'
                   }`}
                 >
                   <Icon className="h-4 w-4" />
@@ -91,24 +91,24 @@ const Shell: React.FC = () => {
 
           <button
             onClick={() => setEditorState({ open: true, block: null, defaults: null })}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-500 py-2.5 text-xs font-semibold text-white shadow-lg shadow-blue-500/25 transition hover:brightness-110"
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-500"
           >
             <Plus className="h-4 w-4" />
-            Quick-Log / Schedule
+            Schedule / Log Time
           </button>
         </div>
 
-        <div className="space-y-1.5 border-t border-white/10 pt-3">
+        <div className="space-y-1.5 border-t border-black/5 pt-3 dark:border-white/10">
           <button
             onClick={() => updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium opacity-75 hover:bg-white/5 hover:opacity-100"
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium opacity-80 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/5"
           >
-            {settings.theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-blue-500" />}
-            <span>{settings.theme === 'dark' ? 'Light Studio Mode' : 'Obsidian Dark Mode'}</span>
+            {settings.theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-slate-600" />}
+            <span>{settings.theme === 'dark' ? 'Warm Daylight Mode' : 'Warm Dusk Mode'}</span>
           </button>
           <button
             onClick={() => setShowSettings(true)}
-            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium opacity-75 hover:bg-white/5 hover:opacity-100"
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium opacity-80 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/5"
           >
             <Settings className="h-4 w-4" />
             <span>Settings & Sync</span>
@@ -119,11 +119,11 @@ const Shell: React.FC = () => {
       {/* Main Content Area */}
       <div className="md:pl-56">
         {/* Top Bar with Live Timer & Mobile Brand */}
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 glass-panel">
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-black/5 px-4 py-2.5 glass-panel dark:border-white/10">
           <div className="flex items-center gap-2 md:hidden">
             <img src="/icon.svg" alt="ChronoScape 3D" className="h-7 w-7 rounded-lg" />
             <span className="font-display text-sm font-bold">
-              ChronoScape <span className="text-cyan-400">3D</span>
+              ChronoScape <span className="text-amber-600 dark:text-amber-400">3D</span>
             </span>
           </div>
 

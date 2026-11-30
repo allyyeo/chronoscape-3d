@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { DEFAULT_DOMAINS, DEFAULT_SETTINGS } from '../db/defaults';
+import { DEFAULT_DOMAINS, DEFAULT_SETTINGS, DEMO_PERSONAS, type DemoPersonaId } from '../db/defaults';
 import { repository } from '../db/repository';
 import { findWeekOpportunitySlots } from '../engine/opportunityFinder';
 import { computeProjectHealth } from '../engine/projectHealth';
@@ -40,6 +40,7 @@ interface AppContextValue {
   weekOpportunities: OpportunitySlot[];
   projectHealthList: ProjectHealthMetrics[];
   activeTimer: ActiveTimer | null;
+  activePersona: DemoPersonaId | null;
   toast: string | null;
   showToast: (msg: string) => void;
 
@@ -65,6 +66,7 @@ interface AppContextValue {
   discardTimer: () => void;
 
   // Data utilities
+  loadPersona: (persona: DemoPersonaId) => Promise<void>;
   loadSampleWeek: () => Promise<void>;
   resetAllData: () => Promise<void>;
   importBackup: (payload: ExportPayload) => Promise<void>;
@@ -82,6 +84,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [activeTab, setActiveTab] = useState<ActiveTab>('3d');
   const [view3DMode, setView3DMode] = useState<View3DMode>('city');
   const [weekStart, setWeekStart] = useState<string>(() => getWeekStart(toDateKey(new Date())));
+  const [activePersona, setActivePersona] = useState<DemoPersonaId | null>(() => {
+    try {
+      const saved = localStorage.getItem('chronoscape_seeded_v2');
+      if (saved === 'fitness_trainer' || saved === 'ceo' || saved === 'secretary') return saved;
+      return 'ceo';
+    } catch {
+      return 'ceo';
+    }
+  });
   const [toast, setToast] = useState<string | null>(null);
 
   const [activeTimer, setActiveTimer] = useState<ActiveTimer | null>(() => {
@@ -351,15 +362,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Timer discarded');
   }, [showToast]);
 
+  const loadPersona = useCallback(
+    async (persona: DemoPersonaId) => {
+      const snap = await repository.loadPersona(persona);
+      setDomains(snap.domains);
+      setProjects(snap.projects);
+      setTasks(snap.tasks);
+      setBlocks(snap.blocks);
+      setActivePersona(persona);
+      setWeekStart(getWeekStart(toDateKey(new Date())));
+      const meta = DEMO_PERSONAS.find((p) => p.id === persona);
+      showToast(`Loaded ${meta?.label ?? persona} sample schedule`);
+    },
+    [showToast],
+  );
+
   const loadSampleWeek = useCallback(async () => {
-    const snap = await repository.loadSampleWeek();
-    setDomains(snap.domains);
-    setProjects(snap.projects);
-    setTasks(snap.tasks);
-    setBlocks(snap.blocks);
-    setWeekStart(getWeekStart(toDateKey(new Date())));
-    showToast('Sample week loaded — explore your 3D Time-City!');
-  }, [showToast]);
+    await loadPersona('ceo');
+  }, [loadPersona]);
 
   const resetAllData = useCallback(async () => {
     const snap = await repository.resetAllData();
@@ -367,6 +387,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setProjects(snap.projects);
     setTasks(snap.tasks);
     setBlocks(snap.blocks);
+    setActivePersona(null);
     showToast('All personal data cleared.');
   }, [showToast]);
 
@@ -378,6 +399,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setTasks(snap.tasks);
       setBlocks(snap.blocks);
       setSettings(snap.settings);
+      setActivePersona(null);
       showToast('Backup restored successfully!');
     },
     [showToast],
@@ -402,6 +424,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         weekOpportunities,
         projectHealthList,
         activeTimer,
+        activePersona,
         toast,
         showToast,
         saveBlock,
@@ -419,6 +442,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         togglePauseTimer,
         stopAndSaveTimer,
         discardTimer,
+        loadPersona,
         loadSampleWeek,
         resetAllData,
         importBackup,

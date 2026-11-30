@@ -1,22 +1,27 @@
 @import "tailwindcss";
 
 @layer base {
-  :root {
-    --bg-canvas: #090d16;
-    --bg-surface: rgba(15, 23, 42, 0.72);
-    --bg-surface-strong: rgba(15, 23, 42, 0.92);
-    --border-glass: rgba(255, 255, 255, 0.09);
-    --text-primary: #f1f5f9;
-    --text-secondary: #94a3b8;
+  :root,
+  html.light {
+    --bg-canvas: #f6f3ee;
+    --bg-surface: rgba(255, 253, 249, 0.86);
+    --bg-surface-strong: rgba(255, 253, 250, 0.96);
+    --bg-subtle: rgba(31, 36, 45, 0.05);
+    --border-glass: rgba(31, 36, 45, 0.09);
+    --text-primary: #1f242d;
+    --text-secondary: #5a6475;
+    --shadow-soft: 0 8px 28px -8px rgba(31, 36, 45, 0.08), 0 2px 6px rgba(31, 36, 45, 0.04);
   }
 
-  html.light {
-    --bg-canvas: #f2f5fa;
-    --bg-surface: rgba(255, 255, 255, 0.78);
-    --bg-surface-strong: rgba(255, 255, 255, 0.94);
-    --border-glass: rgba(15, 23, 42, 0.09);
-    --text-primary: #0f172a;
-    --text-secondary: #475569;
+  html.dark {
+    --bg-canvas: #16181d;
+    --bg-surface: rgba(29, 32, 39, 0.84);
+    --bg-surface-strong: rgba(33, 37, 45, 0.96);
+    --bg-subtle: rgba(255, 248, 238, 0.06);
+    --border-glass: rgba(255, 248, 238, 0.09);
+    --text-primary: #f2efe9;
+    --text-secondary: #a1a8b5;
+    --shadow-soft: 0 12px 32px -8px rgba(0, 0, 0, 0.35);
   }
 
   body {
@@ -27,26 +32,33 @@
     overflow-x: hidden;
   }
 
-  h1, h2, h3, .font-display {
-    font-family: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    letter-spacing: -0.015em;
   }
 }
 
 .glass-panel {
   background: var(--bg-surface);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border-glass);
+  box-shadow: var(--shadow-soft);
 }
 
 .glass-panel-strong {
   background: var(--bg-surface-strong);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--border-glass);
+  box-shadow: var(--shadow-soft);
 }
 
-/* Custom sleek scrollbars */
+.soft-surface {
+  background: var(--bg-subtle);
+}
+
+/* Soft minimal scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -55,9 +67,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.25);
+  background: rgba(120, 113, 108, 0.28);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.45);
+  background: rgba(120, 113, 108, 0.45);
 }

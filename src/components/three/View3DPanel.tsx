@@ -11,12 +11,21 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  Users,
   X,
-  Zap,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { DEMO_PERSONAS } from '../../db/defaults';
 import type { OpportunitySlot, TimeBlock } from '../../types/models';
-import { addDays, formatDuration, formatMinutes, formatShortDay, getWeekDates, getWeekStart, toDateKey } from '../../utils/dateUtils';
+import {
+  addDays,
+  formatDuration,
+  formatMinutes,
+  formatShortDay,
+  getWeekDates,
+  getWeekStart,
+  toDateKey,
+} from '../../utils/dateUtils';
 import type { SceneHitData } from './sceneBuilders';
 import { type CameraPreset, SceneViewport } from './SceneViewport';
 
@@ -36,11 +45,12 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
     setWeekStart,
     weekAudit,
     weekOpportunities,
+    activePersona,
+    loadPersona,
     startTimer,
     deleteBlock,
     saveBlock,
     fillOpportunityWithTask,
-    loadSampleWeek,
     showToast,
   } = useApp();
 
@@ -75,13 +85,13 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
   const handleMarkWasted = async (block: TimeBlock) => {
     await saveBlock({ ...block, kind: 'wasted', reviewStatus: 'wasted' });
     setSelectedHit(null);
-    showToast(`Marked "${block.title}" as wasted time`);
+    showToast(`Marked "${block.title}" as distraction / wasted time`);
   };
 
   const handleDelete = async (block: TimeBlock) => {
     await deleteBlock(block.id);
     setSelectedHit(null);
-    showToast(`Deleted "${block.title}"`);
+    showToast(`Removed "${block.title}"`);
   };
 
   const handleFillSlot = async (slot: OpportunitySlot, taskId: string) => {
@@ -94,17 +104,17 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
   const weekRangeLabel = `${formatShortDay(weekDates[0]).label} – ${formatShortDay(weekDates[6]).label}`;
 
   return (
-    <div className="relative flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col gap-3 md:h-[calc(100vh-5.5rem)]">
-      {/* Top Floating Control Bar */}
+    <div className="relative flex h-[calc(100vh-8.5rem)] min-h-[560px] flex-col gap-3 md:h-[calc(100vh-5.5rem)]">
+      {/* Top Control Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2.5 glass-panel">
         {/* Dual 3D View Switcher */}
-        <div className="flex items-center gap-1 rounded-xl bg-slate-900/40 p-1 dark:bg-slate-900/60">
+        <div className="flex items-center gap-1 rounded-xl p-1 soft-surface">
           <button
             onClick={() => setView3DMode('city')}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
               view3DMode === 'city'
-                ? 'bg-blue-500 text-white shadow-md shadow-blue-500/30'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'opacity-70 hover:opacity-100'
             }`}
           >
             <Building2 className="h-3.5 w-3.5" />
@@ -114,52 +124,80 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
             onClick={() => setView3DMode('calendar')}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
               view3DMode === 'calendar'
-                ? 'bg-blue-500 text-white shadow-md shadow-blue-500/30'
-                : 'text-slate-400 hover:text-slate-200'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'opacity-70 hover:opacity-100'
             }`}
           >
             <CalendarDays className="h-3.5 w-3.5" />
-            <span>3D Spatial Calendar</span>
+            <span>3D Calendar</span>
           </button>
         </div>
 
-        {/* Week Navigation */}
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => setWeekStart(addDays(weekStart, -7))}
-            className="rounded-lg p-1.5 hover:bg-white/10"
-            title="Previous Week"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <button
-            onClick={() => setWeekStart(getWeekStart(toDateKey(new Date())))}
-            className="rounded-lg px-2.5 py-1 text-xs font-semibold hover:bg-white/10"
-            title="Jump to Current Week"
-          >
-            {weekRangeLabel}
-          </button>
-          <button
-            onClick={() => setWeekStart(addDays(weekStart, 7))}
-            className="rounded-lg p-1.5 hover:bg-white/10"
-            title="Next Week"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
+        {/* 1-Click Demo Persona Switcher (Fitness Trainer, CEO, Secretary) */}
+        <div className="flex flex-wrap items-center gap-1.5 rounded-xl px-2 py-1 soft-surface">
+          <span className="flex items-center gap-1 px-1 text-[11px] font-semibold opacity-70">
+            <Users className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+            <span>Sample Profile:</span>
+          </span>
+          {DEMO_PERSONAS.map((persona) => {
+            const isActive = activePersona === persona.id;
+            return (
+              <button
+                key={persona.id}
+                onClick={() => {
+                  setDomainFilter('all');
+                  setSelectedHit(null);
+                  loadPersona(persona.id);
+                }}
+                title={persona.tagline}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                  isActive
+                    ? 'bg-amber-600 text-white shadow-sm dark:bg-amber-500 dark:text-slate-950'
+                    : 'opacity-75 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10'
+                }`}
+              >
+                {persona.label}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Camera Presets & Quick Add */}
+        {/* Week Navigation + Camera + Add */}
         <div className="flex items-center gap-1.5">
-          <div className="hidden items-center gap-1 rounded-xl border border-white/10 px-1.5 py-1 sm:flex">
-            <Compass className="ml-1 h-3.5 w-3.5 text-cyan-400" />
+          <div className="flex items-center gap-0.5">
+            <button
+              onClick={() => setWeekStart(addDays(weekStart, -7))}
+              className="rounded-lg p-1.5 hover:bg-black/5 dark:hover:bg-white/10"
+              title="Previous Week"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              onClick={() => setWeekStart(getWeekStart(toDateKey(new Date())))}
+              className="rounded-lg px-2 py-1 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/10"
+              title="Jump to Current Week"
+            >
+              {weekRangeLabel}
+            </button>
+            <button
+              onClick={() => setWeekStart(addDays(weekStart, 7))}
+              className="rounded-lg p-1.5 hover:bg-black/5 dark:hover:bg-white/10"
+              title="Next Week"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="hidden items-center gap-1 rounded-xl px-1.5 py-1 soft-surface xl:flex">
+            <Compass className="ml-1 h-3.5 w-3.5 opacity-60" />
             {(['isometric', 'top', 'street'] as CameraPreset[]).map((preset) => (
               <button
                 key={preset}
                 onClick={() => triggerPreset(preset)}
                 className={`rounded-md px-2 py-0.5 text-[11px] font-medium capitalize transition ${
                   cameraPreset === preset
-                    ? 'bg-cyan-500/20 text-cyan-300'
-                    : 'text-slate-400 hover:text-slate-200'
+                    ? 'bg-blue-600/15 text-blue-700 dark:bg-amber-400/20 dark:text-amber-300'
+                    : 'opacity-65 hover:opacity-100'
                 }`}
               >
                 {preset}
@@ -169,69 +207,70 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
 
           <button
             onClick={() => onOpenNewBlock()}
-            className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-500 px-3 py-1.5 text-xs font-semibold text-white shadow-lg shadow-blue-500/25 transition hover:brightness-110"
+            className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-blue-500"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Add Block</span>
+            <span>Add</span>
           </button>
         </div>
       </div>
 
-      {/* Domain Filter Pills + Mini Live Telemetry Strip */}
+      {/* Domain Filter Pills + Warm Summary Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             onClick={() => setDomainFilter('all')}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition ${
+            className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
               domainFilter === 'all'
-                ? 'bg-white/15 text-white ring-1 ring-white/25'
-                : 'glass-panel text-slate-400 hover:text-slate-200'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'glass-panel opacity-80 hover:opacity-100'
             }`}
           >
-            All Domains
+            All Areas
           </button>
           {domains.map((d) => (
             <button
               key={d.id}
               onClick={() => setDomainFilter(d.id)}
               className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
-                domainFilter === d.id ? 'ring-2 ring-white/40' : 'opacity-80 hover:opacity-100'
+                domainFilter === d.id ? 'ring-2 ring-blue-500/60' : 'opacity-85 hover:opacity-100'
               } glass-panel`}
             >
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: d.color }} />
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: d.color }} />
               <span>{d.name}</span>
             </button>
           ))}
           <button
             onClick={() => setDomainFilter('wasted')}
             className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition ${
-              domainFilter === 'wasted' ? 'bg-rose-500/25 text-rose-300 ring-1 ring-rose-400/50' : 'glass-panel text-rose-400'
+              domainFilter === 'wasted'
+                ? 'bg-rose-600 text-white'
+                : 'glass-panel text-rose-600 dark:text-rose-400'
             }`}
           >
             <Flame className="h-3 w-3" />
-            <span>Wasted</span>
+            <span>Distractions</span>
           </button>
         </div>
 
-        {/* Compact Telemetry Badges */}
         <div className="hidden items-center gap-2 text-xs lg:flex">
           <span className="rounded-full px-2.5 py-1 glass-panel">
-            Focus Score: <strong className="text-blue-400">{weekAudit.averageFocusScore}</strong>
+            Focus: <strong className="text-blue-600 dark:text-blue-400">{weekAudit.averageFocusScore}/100</strong>
           </span>
           <span className="rounded-full px-2.5 py-1 glass-panel">
-            Spent: <strong className="text-emerald-400">{formatDuration(weekAudit.totalProductiveMinutes)}</strong>
+            Invested: <strong className="text-emerald-600 dark:text-emerald-400">{formatDuration(weekAudit.totalProductiveMinutes)}</strong>
           </span>
           <span className="rounded-full px-2.5 py-1 glass-panel">
-            Wasted: <strong className="text-rose-400">{formatDuration(weekAudit.totalWastedMinutes)}</strong>
+            Drift: <strong className="text-rose-600 dark:text-rose-400">{formatDuration(weekAudit.totalWastedMinutes)}</strong>
           </span>
           <span className="rounded-full px-2.5 py-1 glass-panel">
-            Opportunity: <strong className="text-cyan-400">{formatDuration(weekAudit.totalOpportunityMinutes)}</strong>
+            Open: <strong className="text-teal-600 dark:text-teal-400">{formatDuration(weekAudit.totalOpportunityMinutes)}</strong>
           </span>
         </div>
       </div>
 
       {/* Main 3D WebGL Canvas Stage */}
-      <div className="relative flex-1 overflow-hidden rounded-2xl border border-white/10 shadow-2xl">
+      <div className="relative flex-1 overflow-hidden rounded-2xl border border-black/8 shadow-lg dark:border-white/10">
         <SceneViewport
           mode={view3DMode}
           weekStart={weekStart}
@@ -246,55 +285,55 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
           onSelect={setSelectedHit}
         />
 
-        {/* Legend Pill (bottom-left) */}
+        {/* Warm Legend Pill */}
         <div className="pointer-events-none absolute bottom-3 left-3 hidden items-center gap-3 rounded-xl px-3 py-1.5 text-[11px] glass-panel sm:flex">
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-blue-500" />
-            Productive Tower
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#3B6FD8]" />
+            Focused Time
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" />
-            Wasted / Drift
+            <span className="h-2.5 w-2.5 rounded-sm bg-[#D95353]" />
+            Distraction / Drift
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm border border-cyan-400 bg-cyan-500/40" />
-            Opportunity Pad (Click to Fill)
+            <span className="h-2.5 w-2.5 rounded-sm border border-[#2A9DB0] bg-[#2A9DB0]/35" />
+            Open Opportunity (Click to Fill)
           </span>
         </div>
 
-        {/* Clean Empty-State Callout (only when user has 0 blocks in current week) */}
+        {/* Empty-State Callout (only if user manually cleared all data) */}
         {blocks.length === 0 && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center p-4 pointer-events-none">
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4">
             <div className="pointer-events-auto max-w-md rounded-2xl p-6 text-center shadow-2xl glass-panel-strong">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-500/20 to-cyan-500/20 text-cyan-400 ring-1 ring-cyan-400/30">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
                 <Sparkles className="h-6 w-6" />
               </div>
-              <h3 className="font-display text-lg font-bold">Your 3D Time-City Awaits</h3>
+              <h3 className="font-display text-lg font-bold">Ready for Your Schedule</h3>
               <p className="mt-1.5 text-xs leading-relaxed opacity-75">
-                Start fresh by scheduling your first time block, or load a realistic sample week to explore how
-                productive towers, wasted drift, and pulsing opportunity pads come alive in 3D.
+                Add your first time block, or explore a realistic sample week for a Fitness Trainer, CEO, or Secretary.
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                {DEMO_PERSONAS.map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => loadPersona(p.id)}
+                    className="rounded-xl bg-amber-600/15 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-600/25 dark:text-amber-300"
+                  >
+                    {p.label}
+                  </button>
+                ))}
                 <button
                   onClick={() => onOpenNewBlock()}
-                  className="flex items-center gap-1.5 rounded-xl bg-blue-500 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-blue-500/25 hover:bg-blue-400"
+                  className="flex items-center gap-1 rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add First Block
-                </button>
-                <button
-                  onClick={loadSampleWeek}
-                  className="flex items-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25"
-                >
-                  <Zap className="h-3.5 w-3.5" />
-                  Load Sample Week
+                  <Plus className="h-3.5 w-3.5" /> Add My Own
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* Selected 3D Object Floating Inspector Card */}
+        {/* Floating Inspector Card */}
         {selectedHit && (
           <div className="absolute right-3 top-3 z-20 w-80 max-w-[calc(100%-1.5rem)] rounded-2xl p-4 shadow-2xl glass-panel-strong">
             <div className="flex items-start justify-between gap-2">
@@ -306,13 +345,13 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
                       style={{
                         backgroundColor:
                           selectedHit.block.kind === 'wasted'
-                            ? '#F43F5E'
-                            : selectedHit.domain?.color ?? '#3B82F6',
+                            ? '#D95353'
+                            : selectedHit.domain?.color ?? '#3B6FD8',
                       }}
                     />
                     <span className="text-[11px] font-semibold uppercase tracking-wider opacity-70">
                       {selectedHit.block.kind === 'wasted'
-                        ? 'Wasted / Drift'
+                        ? 'Distraction / Drift'
                         : selectedHit.domain?.name ?? 'General'}
                     </span>
                   </div>
@@ -327,11 +366,11 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
 
               {selectedHit.type === 'opportunity' && selectedHit.slot && (
                 <div>
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
-                    Unutilized Opportunity
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400">
+                    Open Opportunity Window
                   </span>
                   <h4 className="mt-1 font-display text-base font-bold">
-                    {formatDuration(selectedHit.slot.durationMin)} Open Window
+                    {formatDuration(selectedHit.slot.durationMin)} Available
                   </h4>
                   <p className="text-xs opacity-75">
                     {formatShortDay(selectedHit.slot.date).label} ·{' '}
@@ -342,7 +381,7 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
 
               <button
                 onClick={() => setSelectedHit(null)}
-                className="rounded-lg p-1 opacity-70 hover:bg-white/10 hover:opacity-100"
+                className="rounded-lg p-1 opacity-70 hover:bg-black/5 dark:hover:bg-white/10"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -351,7 +390,7 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
             {selectedHit.type === 'block' && selectedHit.block && (
               <div className="mt-3 space-y-2">
                 {selectedHit.block.notes && (
-                  <p className="rounded-lg bg-white/5 p-2 text-xs opacity-80">{selectedHit.block.notes}</p>
+                  <p className="rounded-lg p-2 text-xs opacity-80 soft-surface">{selectedHit.block.notes}</p>
                 )}
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
@@ -366,30 +405,30 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
                       });
                       setSelectedHit(null);
                     }}
-                    className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500/20 px-2.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/30"
+                    className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600/15 px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-600/25 dark:text-emerald-300"
                   >
-                    <Play className="h-3.5 w-3.5" /> Start Timer
+                    <Play className="h-3.5 w-3.5" /> Start Focus
                   </button>
                   <button
                     onClick={() => {
                       onEditBlock(selectedHit.block!);
                       setSelectedHit(null);
                     }}
-                    className="flex items-center justify-center gap-1.5 rounded-xl bg-blue-500/20 px-2.5 py-2 text-xs font-semibold text-blue-300 hover:bg-blue-500/30"
+                    className="flex items-center justify-center gap-1.5 rounded-xl bg-blue-600/15 px-2.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-600/25 dark:text-blue-300"
                   >
                     <Edit3 className="h-3.5 w-3.5" /> Edit
                   </button>
                   {selectedHit.block.kind !== 'wasted' && (
                     <button
                       onClick={() => handleMarkWasted(selectedHit.block!)}
-                      className="flex items-center justify-center gap-1.5 rounded-xl bg-rose-500/15 px-2.5 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/25"
+                      className="flex items-center justify-center gap-1.5 rounded-xl bg-rose-600/15 px-2.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-600/25 dark:text-rose-300"
                     >
-                      <Flame className="h-3.5 w-3.5" /> Mark Wasted
+                      <Flame className="h-3.5 w-3.5" /> Mark Drift
                     </button>
                   )}
                   <button
                     onClick={() => handleDelete(selectedHit.block!)}
-                    className="flex items-center justify-center gap-1.5 rounded-xl bg-white/5 px-2.5 py-2 text-xs font-semibold text-slate-300 hover:bg-rose-500/20 hover:text-rose-300"
+                    className="flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold soft-surface hover:bg-rose-500/20 hover:text-rose-600"
                   >
                     <Trash2 className="h-3.5 w-3.5" /> Delete
                   </button>
@@ -401,13 +440,13 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
               <div className="mt-3 space-y-2">
                 {selectedHit.slot.suggestions.length > 0 ? (
                   <>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider opacity-60">
-                      Smart Task Matches
+                    <p className="text-[11px] font-semibold uppercase tracking-wider opacity-65">
+                      Suggested Ways to Use This Time
                     </p>
                     {selectedHit.slot.suggestions.map((s) => (
                       <div
                         key={s.task.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-cyan-500/20 bg-cyan-500/10 p-2.5"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-teal-600/20 bg-teal-600/10 p-2.5"
                       >
                         <div className="min-w-0">
                           <div className="truncate text-xs font-semibold">{s.task.title}</div>
@@ -417,7 +456,7 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
                         </div>
                         <button
                           onClick={() => handleFillSlot(selectedHit.slot!, s.task.id)}
-                          className="shrink-0 rounded-lg bg-cyan-500 px-2.5 py-1.5 text-[11px] font-semibold text-slate-950 hover:bg-cyan-400"
+                          className="shrink-0 rounded-lg bg-teal-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-teal-500"
                         >
                           Fill Slot
                         </button>
@@ -426,7 +465,7 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
                   </>
                 ) : (
                   <p className="text-xs opacity-75">
-                    No unscheduled backlog tasks fit this window yet. Schedule a custom block right here!
+                    No unscheduled tasks fit this window yet. Schedule a custom block right here!
                   </p>
                 )}
 
@@ -439,9 +478,9 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
                     });
                     setSelectedHit(null);
                   }}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-500 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-400"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-500"
                 >
-                  <Plus className="h-3.5 w-3.5" /> Schedule Custom Block Here
+                  <Plus className="h-3.5 w-3.5" /> Schedule Block Here
                 </button>
               </div>
             )}

@@ -1,5 +1,10 @@
 import { db } from './database';
-import { buildSampleDataset, DEFAULT_DOMAINS, DEFAULT_SETTINGS } from './defaults';
+import {
+  buildPersonaDataset,
+  DEFAULT_DOMAINS,
+  DEFAULT_SETTINGS,
+  type DemoPersonaId,
+} from './defaults';
 import type { ExportPayload, LifeDomain, Project, TaskItem, TimeBlock, UserSettings } from '../types/models';
 
 export interface AppSnapshot {
@@ -10,19 +15,45 @@ export interface AppSnapshot {
   settings: UserSettings;
 }
 
+const FIRST_SEED_KEY = 'chronoscape_seeded_v2';
+
 /**
  * Clean Repository Layer over IndexedDB.
  * Designed so a future Cloud Sync adapter (Supabase / Firebase) can plug in seamlessly.
  */
 export const repository = {
   async loadAll(): Promise<AppSnapshot> {
-    const [domains, projects, tasks, blocks, existingSettings] = await Promise.all([
+    let [domains, projects, tasks, blocks, existingSettings] = await Promise.all([
       db.domains.toArray(),
       db.projects.toArray(),
       db.tasks.toArray(),
       db.blocks.toArray(),
       db.settings.get('singleton'),
     ]);
+
+    // Auto-seed realistic CEO sample data on first visit so 3D view is immediately populated
+    const alreadySeeded = typeof localStorage !== 'undefined' && localStorage.getItem(FIRST_SEED_KEY);
+    if (blocks.length === 0 && !alreadySeeded) {
+      const starter = buildPersonaDataset('ceo', new Date());
+      await db.transaction('rw', db.domains, db.projects, db.tasks, db.blocks, db.settings, async () => {
+        await db.domains.clear();
+        await db.domains.bulkPut(starter.domains);
+        await db.projects.bulkPut(starter.projects);
+        await db.tasks.bulkPut(starter.tasks);
+        await db.blocks.bulkPut(starter.blocks);
+        if (!existingSettings) {
+          await db.settings.put(DEFAULT_SETTINGS);
+        }
+      });
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(FIRST_SEED_KEY, 'ceo');
+      }
+      domains = starter.domains;
+      projects = starter.projects;
+      tasks = starter.tasks;
+      blocks = starter.blocks;
+      existingSettings = existingSettings ?? DEFAULT_SETTINGS;
+    }
 
     let finalDomains = domains;
     if (finalDomains.length === 0) {
@@ -85,18 +116,32 @@ export const repository = {
     await db.settings.put(settings);
   },
 
-  async loadSampleWeek(): Promise<AppSnapshot> {
-    const sample = buildSampleDataset(new Date());
+  async loadPersona(persona: DemoPersonaId): Promise<AppSnapshot> {
+    const sample = buildPersonaDataset(persona, new Date());
     await db.transaction('rw', db.domains, db.projects, db.tasks, db.blocks, async () => {
+      await db.domains.clear();
+      await db.projects.clear();
+      await db.tasks.clear();
+      await db.blocks.clear();
       await db.domains.bulkPut(sample.domains);
       await db.projects.bulkPut(sample.projects);
       await db.tasks.bulkPut(sample.tasks);
       await db.blocks.bulkPut(sample.blocks);
     });
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(FIRST_SEED_KEY, persona);
+    }
     return this.loadAll();
   },
 
+  async loadSampleWeek(): Promise<AppSnapshot> {
+    return this.loadPersona('ceo');
+  },
+
   async resetAllData(): Promise<AppSnapshot> {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(FIRST_SEED_KEY, 'cleared');
+    }
     await db.transaction('rw', db.domains, db.projects, db.tasks, db.blocks, async () => {
       await db.projects.clear();
       await db.tasks.clear();

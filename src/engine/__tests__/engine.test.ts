@@ -193,3 +193,67 @@ describe('Project Health Calculator', () => {
     expect(stalledHealth.status).toBe('stalled');
   });
 });
+
+describe('Project Flow & Frequency Correlation Engine', () => {
+  it('tracks both linked project blocks and keyword mentions with frequency & focus correlation', async () => {
+    const { computeProjectCorrelation } = await import('../projectCorrelation');
+    const project: Project = {
+      id: 'p_board',
+      domainId: 'work',
+      title: 'Board Strategy',
+      description: 'Annual board deck',
+      targetHours: 10,
+      milestones: [],
+      createdAt: '2026-11-01',
+    };
+
+    const blocks: TimeBlock[] = [
+      {
+        id: 'b1',
+        title: 'Draft Financial Model',
+        domainId: 'work',
+        projectId: 'p_board',
+        date: '2026-11-30',
+        plannedStartMin: 540,
+        plannedEndMin: 660, // 2h Morning
+        kind: 'productive',
+        reviewStatus: 'done',
+      },
+      {
+        id: 'b2',
+        title: 'Morning Run',
+        domainId: 'fitness',
+        date: '2026-11-30',
+        plannedStartMin: 420,
+        plannedEndMin: 480,
+        kind: 'productive',
+        reviewStatus: 'done',
+      },
+      {
+        id: 'b3',
+        title: 'Quick Board Strategy Call',
+        domainId: 'work',
+        date: '2026-12-02',
+        plannedStartMin: 600,
+        plannedEndMin: 660, // 1h Morning (matched by mention!)
+        kind: 'productive',
+        reviewStatus: 'done',
+      },
+    ];
+
+    const report = computeProjectCorrelation({
+      project,
+      blocks,
+      domains: DOMAINS,
+      settings: DEFAULT_SETTINGS,
+    });
+
+    expect(report.totalSessions).toBe(2);
+    expect(report.totalHours).toBe(3);
+    expect(report.peakTimeOfDay).toBe('Morning');
+    expect(report.avgCadenceDays).toBe(2);
+    expect(report.steps[0].matchedBy).toBe('linked');
+    expect(report.steps[1].matchedBy).toBe('mention');
+    expect(report.coOccurrences.some((c) => c.domainId === 'fitness')).toBe(true);
+  });
+});

@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Circle, FolderPlus, ListTodo, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, Circle, FolderPlus, GitBranch, ListTodo, Plus, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { Project, TaskItem, TaskPriority } from '../../types/models';
 import { createId, toDateKey } from '../../utils/dateUtils';
+import { ProjectFlowPanel } from './ProjectFlowPanel';
 
 export const ProjectsView: React.FC = () => {
   const { domains, tasks, projectHealthList, saveProject, deleteProject, saveTask, deleteTask, showToast } = useApp();
+  const [selectedFlowProjectId, setSelectedFlowProjectId] = useState<string>('');
 
   // New Project form state
   const [showNewProject, setShowNewProject] = useState(false);
@@ -261,10 +263,31 @@ export const ProjectsView: React.FC = () => {
                     </div>
                   )}
                 </div>
+
+                <div className="mt-4 border-t border-black/5 pt-3 dark:border-white/10">
+                  <button
+                    onClick={() => {
+                      setSelectedFlowProjectId(item.project.id);
+                      document.getElementById('project-flow-section')?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600/12 px-3 py-2 text-xs font-semibold text-blue-700 transition hover:bg-blue-600/20 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25"
+                  >
+                    <GitBranch className="h-3.5 w-3.5" />
+                    Inspect Flow & Frequency Analysis
+                  </button>
+                </div>
               </div>
             );
           })
         )}
+      </div>
+
+      {/* Project Flow, Frequency & Correlation Analysis */}
+      <div id="project-flow-section">
+        <ProjectFlowPanel
+          selectedProjectId={selectedFlowProjectId}
+          onSelectProjectId={setSelectedFlowProjectId}
+        />
       </div>
 
       {/* Unscheduled Task Backlog (Feeds Smart Opportunity Finder) */}

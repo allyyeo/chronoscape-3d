@@ -1,0 +1,221 @@
+import React, { useState } from 'react';
+import {
+  Box,
+  CheckSquare,
+  FolderKanban,
+  LayoutDashboard,
+  Moon,
+  Plus,
+  Settings,
+  Sun,
+} from 'lucide-react';
+import { DashboardView } from './components/dashboard/DashboardView';
+import { ProjectsView } from './components/projects/ProjectsView';
+import { SettingsModal } from './components/settings/SettingsModal';
+import { View3DPanel } from './components/three/View3DPanel';
+import { BlockEditorModal } from './components/tracker/BlockEditorModal';
+import { DailyReviewView } from './components/tracker/DailyReviewView';
+import { LiveTimerBar } from './components/tracker/LiveTimerBar';
+import { AppProvider, useApp } from './context/AppContext';
+import type { ActiveTab, TimeBlock } from './types/models';
+
+const NAV_ITEMS: Array<{ id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: '3d', label: '3D Stage', icon: Box },
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'projects', label: 'Projects', icon: FolderKanban },
+  { id: 'review', label: 'Daily Review', icon: CheckSquare },
+];
+
+const Shell: React.FC = () => {
+  const { ready, activeTab, setActiveTab, settings, updateSettings, toast } = useApp();
+  const [showSettings, setShowSettings] = useState(false);
+  const [editorState, setEditorState] = useState<{
+    open: boolean;
+    block?: TimeBlock | null;
+    defaults?: { date?: string; startMin?: number; endMin?: number } | null;
+  }>({ open: false });
+
+  if (!ready) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-10 w-10 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
+          <p className="font-display text-sm font-semibold opacity-75">Loading ChronoScape 3D...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen pb-16 md:pb-0">
+      {/* Ambient Background Glows */}
+      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-blue-600/15 blur-3xl" />
+        <div className="absolute -right-24 top-1/3 h-96 w-96 rounded-full bg-cyan-500/10 blur-3xl" />
+        <div className="absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-emerald-500/10 blur-3xl" />
+      </div>
+
+      {/* Desktop Left Rail */}
+      <aside className="fixed bottom-0 left-0 top-0 z-30 hidden w-56 flex-col justify-between border-r border-white/10 p-4 glass-panel md:flex">
+        <div>
+          <div className="flex items-center gap-2.5 px-2 py-1">
+            <img src="/icon.svg" alt="ChronoScape 3D" className="h-8 w-8 rounded-xl shadow-md" />
+            <div>
+              <h1 className="font-display text-base font-bold leading-tight tracking-tight">
+                ChronoScape <span className="text-cyan-400">3D</span>
+              </h1>
+              <p className="text-[10px] opacity-60">Personal Time OS</p>
+            </div>
+          </div>
+
+          <nav className="mt-6 space-y-1">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold transition ${
+                    active
+                      ? 'bg-gradient-to-r from-blue-500/25 to-cyan-500/15 text-blue-400 ring-1 ring-blue-400/30'
+                      : 'opacity-75 hover:bg-white/5 hover:opacity-100'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <button
+            onClick={() => setEditorState({ open: true, block: null, defaults: null })}
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-500 to-cyan-500 py-2.5 text-xs font-semibold text-white shadow-lg shadow-blue-500/25 transition hover:brightness-110"
+          >
+            <Plus className="h-4 w-4" />
+            Quick-Log / Schedule
+          </button>
+        </div>
+
+        <div className="space-y-1.5 border-t border-white/10 pt-3">
+          <button
+            onClick={() => updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium opacity-75 hover:bg-white/5 hover:opacity-100"
+          >
+            {settings.theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-blue-500" />}
+            <span>{settings.theme === 'dark' ? 'Light Studio Mode' : 'Obsidian Dark Mode'}</span>
+          </button>
+          <button
+            onClick={() => setShowSettings(true)}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium opacity-75 hover:bg-white/5 hover:opacity-100"
+          >
+            <Settings className="h-4 w-4" />
+            <span>Settings & Sync</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="md:pl-56">
+        {/* Top Bar with Live Timer & Mobile Brand */}
+        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-2.5 glass-panel">
+          <div className="flex items-center gap-2 md:hidden">
+            <img src="/icon.svg" alt="ChronoScape 3D" className="h-7 w-7 rounded-lg" />
+            <span className="font-display text-sm font-bold">
+              ChronoScape <span className="text-cyan-400">3D</span>
+            </span>
+          </div>
+
+          <div className="hidden md:block">
+            <span className="font-display text-sm font-semibold opacity-80">
+              {NAV_ITEMS.find((i) => i.id === activeTab)?.label}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <LiveTimerBar />
+            <button
+              onClick={() => updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+              className="rounded-xl p-2 hover:bg-white/10 md:hidden"
+              aria-label="Toggle Theme"
+            >
+              {settings.theme === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+            </button>
+            <button
+              onClick={() => setShowSettings(true)}
+              className="rounded-xl p-2 hover:bg-white/10 md:hidden"
+              aria-label="Settings"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+          </div>
+        </header>
+
+        {/* Active View */}
+        <main className="p-3 sm:p-5">
+          {activeTab === '3d' && (
+            <View3DPanel
+              onOpenNewBlock={(defaults) => setEditorState({ open: true, block: null, defaults: defaults ?? null })}
+              onEditBlock={(block) => setEditorState({ open: true, block, defaults: null })}
+            />
+          )}
+          {activeTab === 'dashboard' && <DashboardView />}
+          {activeTab === 'projects' && <ProjectsView />}
+          {activeTab === 'review' && (
+            <DailyReviewView
+              onOpenNewBlock={(defaults) => setEditorState({ open: true, block: null, defaults: defaults ?? null })}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Tab Bar */}
+      <nav className="fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around border-t border-white/10 px-2 py-2 glass-panel-strong md:hidden">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setActiveTab(item.id)}
+              className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1 text-[10px] font-semibold transition ${
+                active ? 'text-cyan-400' : 'opacity-65'
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Modals */}
+      {editorState.open && (
+        <BlockEditorModal
+          initialBlock={editorState.block}
+          defaults={editorState.defaults}
+          onClose={() => setEditorState({ open: false })}
+        />
+      )}
+      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full border border-cyan-400/30 px-4 py-2 text-xs font-semibold shadow-2xl glass-panel-strong md:bottom-6">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export function App() {
+  return (
+    <AppProvider>
+      <Shell />
+    </AppProvider>
+  );
+}
+
+export default App;

@@ -1,5 +1,5 @@
 export type ThemeMode = 'dark' | 'light';
-export type View3DMode = 'city' | 'calendar' | 'graph';
+export type View3DMode = 'city' | 'calendar' | 'tracer' | 'graph';
 export type ActiveTab = '3d' | 'visuals' | 'dashboard' | 'projects' | 'review';
 export type BlockKind = 'productive' | 'wasted' | 'break';
 export type ReviewStatus = 'pending' | 'done' | 'overrun' | 'missed' | 'wasted';
@@ -57,6 +57,7 @@ export interface TimeBlock {
   kind: BlockKind;
   reviewStatus: ReviewStatus;
   notes?: string;
+  outcome?: string;
   externalCalendarId?: string;
 }
 

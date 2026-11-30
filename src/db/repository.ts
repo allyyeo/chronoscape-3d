@@ -15,7 +15,7 @@ export interface AppSnapshot {
   settings: UserSettings;
 }
 
-const FIRST_SEED_KEY = 'chronoscape_seeded_v2';
+const FIRST_SEED_KEY = 'chronoscape_seeded_v3';
 
 /**
  * Clean Repository Layer over IndexedDB.
@@ -31,9 +31,10 @@ export const repository = {
       db.settings.get('singleton'),
     ]);
 
-    // Auto-seed realistic CEO sample data on first visit so 3D view is immediately populated
+    // Auto-seed realistic CEO sample data (with 7-Meeting Client Deal Journey) on first visit or v2 sample upgrade
     const alreadySeeded = typeof localStorage !== 'undefined' && localStorage.getItem(FIRST_SEED_KEY);
-    if (blocks.length === 0 && !alreadySeeded) {
+    const hasLegacySample = blocks.some((b) => b.id === 'ceo_b1') && !blocks.some((b) => b.id === 'ceo_deal_m1');
+    if ((blocks.length === 0 || hasLegacySample) && !alreadySeeded) {
       const starter = buildPersonaDataset('ceo', new Date());
       await db.transaction('rw', db.domains, db.projects, db.tasks, db.blocks, db.settings, async () => {
         await db.domains.clear();

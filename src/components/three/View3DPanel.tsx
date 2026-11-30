@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Compass,
   Edit3,
+  Flag,
   Flame,
   GitBranch,
   Play,
@@ -19,6 +20,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { DEMO_PERSONAS } from '../../db/defaults';
 import { getCorrelatedBlocksForBlock } from '../../engine/projectCorrelation';
+import { JourneyTracerView } from '../graph/JourneyTracerView';
 import { NodeGraphView } from '../graph/NodeGraphView';
 import type { OpportunitySlot, TimeBlock } from '../../types/models';
 import {
@@ -147,6 +149,17 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
           >
             <CalendarDays className="h-3.5 w-3.5" />
             <span>3D Calendar</span>
+          </button>
+          <button
+            onClick={() => setView3DMode('tracer')}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+              view3DMode === 'tracer'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'opacity-70 hover:opacity-100'
+            }`}
+          >
+            <Flag className="h-3.5 w-3.5" />
+            <span>Case Tracer</span>
           </button>
           <button
             onClick={() => setView3DMode('graph')}
@@ -297,9 +310,11 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
         </div>
       </div>
 
-      {/* Main 3D / Node Graph Stage */}
+      {/* Main 3D / Case Tracer / Node Graph Stage */}
       <div className="relative flex-1 overflow-hidden rounded-2xl border border-black/8 shadow-lg dark:border-white/10">
-        {view3DMode === 'graph' ? (
+        {view3DMode === 'tracer' ? (
+          <JourneyTracerView onEditBlock={onEditBlock} />
+        ) : view3DMode === 'graph' ? (
           <NodeGraphView
             weekBlocks={weekBlocks}
             initialBlockId={selectedHit?.type === 'block' ? selectedHit.block?.id : null}
@@ -323,7 +338,7 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
         )}
 
         {/* Warm Legend Pill (3D modes only) */}
-        {view3DMode !== 'graph' && (
+        {(view3DMode === 'city' || view3DMode === 'calendar') && (
           <div className="pointer-events-none absolute bottom-3 left-3 hidden items-center gap-3 rounded-xl px-3 py-1.5 text-[11px] glass-panel sm:flex">
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-sm bg-[#3B6FD8]" />
@@ -373,7 +388,7 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
         )}
 
         {/* Floating Inspector Card (3D modes only) */}
-        {selectedHit && view3DMode !== 'graph' && (
+        {selectedHit && (view3DMode === 'city' || view3DMode === 'calendar') && (
           <div className="absolute right-3 top-3 z-20 max-h-[calc(100%-1.5rem)] w-84 max-w-[calc(100%-1.5rem)] overflow-y-auto rounded-2xl p-4 shadow-2xl glass-panel-strong">
             <div className="flex items-start justify-between gap-2">
               {selectedHit.type === 'block' && selectedHit.block && (

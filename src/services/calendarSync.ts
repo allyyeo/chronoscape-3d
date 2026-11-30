@@ -111,6 +111,132 @@ export function parseICSToBlocks(icsText: string, defaultDomainId: string): Time
   return blocks;
 }
 
+/** Splits a single CSV line respecting quoted fields. */
+function splitCSVLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function parseFlexibleTime(str: string, fallbackMin: number): number {
+  const m = str.match(/(\d{1,2}):(\d{2})\s*(am|pm)?/i);
+  if (!m) return fallbackMin;
+  let h = Number(m[1]);
+  const min = Number(m[2]);
+  const ampm = m[3]?.toLowerCase();
+  if (ampm === 'pm' && h < 12) h += 12;
+  if (ampm === 'am' && h === 12) h = 0;
+  return Math.max(0, Math.min(1440, h * 60 + min));
+}
+
+function parseFlexibleDate(raw: string): string | null {
+  const iso = raw.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const slash = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (slash) {
+    return `${slash[3]}-${String(Number(slash[1])).padStart(2, '0')}-${String(Number(slash[2])).padStart(2, '0')}`;
+  }
+  const parsed = Date.parse(raw.replace(/→.*$/, '').trim());
+  if (!Number.isNaN(parsed)) {
+    return toDateKey(new Date(parsed));
+  }
+  return null;
+}
+
+/**
+ * Universal CSV importer for Notion Databases/Calendars, Microsoft Outlook CSV exports,
+ * and standard spreadsheet schedules.
+ */
+export function parseCSVToBlocks(
+  csvText: string,
+  defaultDomainId: string,
+  sourceTag: 'notion' | 'microsoft' | 'csv' = 'csv',
+): { blocks: TimeBlock[]; detectedCaseNames: string[] } {
+  const lines = csvText
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .filter((l) => l.trim().length > 0);
+  if (lines.length < 2) return { blocks: [], detectedCaseNames: [] };
+
+  const headers = splitCSVLine(lines[0]).map((h) => h.toLowerCase());
+  const findCol = (candidates: string[]) =>
+    headers.findIndex((h) => candidates.some((c) => h.includes(c)));
+
+  const titleCol = findCol(['subject', 'title', 'name', 'event', 'task']);
+  const dateCol = findCol(['start date', 'date', 'when', 'day']);
+  const startTimeCol = findCol(['start time', 'start']);
+  const endTimeCol = findCol(['end time', 'end']);
+  const notesCol = findCol(['description', 'notes', 'summary', 'memo']);
+  const stageCol = findCol(['status', 'stage', 'outcome']);
+  const caseCol = findCol(['project', 'client', 'case', 'deal', 'category']);
+
+  const blocks: TimeBlock[] = [];
+  const caseSet = new Set<string>();
+
+  for (let i = 1; i < lines.length; i++) {
+    const cols = splitCSVLine(lines[i]);
+    const title = (titleCol >= 0 ? cols[titleCol] : cols[0])?.trim();
+    if (!title) continue;
+
+    const rawDate = (dateCol >= 0 ? cols[dateCol] : cols[1]) ?? '';
+    const dateKey = parseFlexibleDate(rawDate) ?? toDateKey(new Date());
+
+    // Handle Notion date ranges like "Nov 30, 2026 9:00 AM → 10:30 AM"
+    let startMin = 9 * 60;
+    let endMin = 10 * 60;
+    if (rawDate.includes('→')) {
+      const [left, right] = rawDate.split('→');
+      startMin = parseFlexibleTime(left, 9 * 60);
+      endMin = Math.max(startMin + 30, parseFlexibleTime(right, startMin + 60));
+    } else {
+      const sRaw = startTimeCol >= 0 ? cols[startTimeCol] : rawDate;
+      const eRaw = endTimeCol >= 0 ? cols[endTimeCol] : '';
+      startMin = parseFlexibleTime(sRaw ?? '', 9 * 60);
+      endMin = eRaw
+        ? Math.max(startMin + 15, parseFlexibleTime(eRaw, startMin + 60))
+        : Math.min(1440, startMin + 60);
+    }
+
+    const notes = notesCol >= 0 ? cols[notesCol]?.trim() : undefined;
+    const outcome = stageCol >= 0 ? cols[stageCol]?.trim() : undefined;
+    const caseName = caseCol >= 0 ? cols[caseCol]?.trim() : undefined;
+    if (caseName) caseSet.add(caseName);
+
+    blocks.push({
+      id: createId(sourceTag),
+      title: caseName && !title.toLowerCase().includes(caseName.toLowerCase()) ? `${caseName} · ${title}` : title,
+      domainId: defaultDomainId,
+      date: dateKey,
+      plannedStartMin: startMin,
+      plannedEndMin: endMin,
+      kind: 'productive',
+      reviewStatus: 'pending', // queued for Human Review!
+      outcome: outcome || 'Imported',
+      notes: notes || `Imported from ${sourceTag.toUpperCase()} — ready for Human Review`,
+    });
+  }
+
+  return { blocks, detectedCaseNames: Array.from(caseSet) };
+}
+
 // --- Client-Side Google Calendar OAuth Two-Way Sync ---
 
 declare global {

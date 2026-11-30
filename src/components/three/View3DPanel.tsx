@@ -9,7 +9,6 @@ import {
   Flag,
   Flame,
   GitBranch,
-  Play,
   Plus,
   Share2,
   Sparkles,
@@ -54,7 +53,6 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
     weekOpportunities,
     activePersona,
     loadPersona,
-    startTimer,
     deleteBlock,
     saveBlock,
     fillOpportunityWithTask,
@@ -450,19 +448,12 @@ export const View3DPanel: React.FC<View3DPanelProps> = ({ onOpenNewBlock, onEdit
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     onClick={() => {
-                      const b = selectedHit.block!;
-                      startTimer({
-                        title: b.title,
-                        domainId: b.domainId,
-                        projectId: b.projectId,
-                        blockId: b.id,
-                        kind: b.kind,
-                      });
+                      setView3DMode('tracer');
                       setSelectedHit(null);
                     }}
                     className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600/15 px-2.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-600/25 dark:text-emerald-300"
                   >
-                    <Play className="h-3.5 w-3.5" /> Start Focus
+                    <Flag className="h-3.5 w-3.5" /> Trace Case
                   </button>
                   <button
                     onClick={() => {

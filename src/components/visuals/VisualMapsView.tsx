@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarDays, Crosshair, Flame, Grid3X3, LayoutGrid, Network, Repeat, Share2, Users } from 'lucide-react';
+import { CalendarDays, Crosshair, Flame, Grid3X3, LayoutGrid, Network, Repeat, Share2, Sun, Users } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { DEMO_PERSONAS } from '../../db/defaults';
 import { getEffectiveInterval, isWastedBlock } from '../../engine/timeAudit';
@@ -7,7 +7,7 @@ import type { TimeBlock } from '../../types/models';
 import { addDays, diffDays, formatMinutes, formatShortDay, getWeekDates, getWeekStart } from '../../utils/dateUtils';
 import { FrequencyAnalysisPanel } from '../dashboard/FrequencyAnalysisPanel';
 
-type VisualMode = 'sankey' | 'hub_spoke' | 'heatmap' | 'treemap' | 'quadrant' | 'frequency' | 'cal_tracer';
+type VisualMode = 'sankey' | 'hub_spoke' | 'heatmap' | 'treemap' | 'quadrant' | 'frequency' | 'cal_tracer' | 'sunburst';
 
 /* -------------------------------------------------------------------------- */
 /* 1. SANKEY DIAGRAM: Waking Hours -> Category -> Life Domains -> Projects     */
@@ -1577,16 +1577,357 @@ const CalendarTracerDiagram: React.FC = () => {
 };
 
 /* -------------------------------------------------------------------------- */
+/* 7. EXPLODED SUNBURST: Multi-Ring Radial Chart with Changeable Ring Axes    */
+/* -------------------------------------------------------------------------- */
+function describeArcSlice(
+  cx: number,
+  cy: number,
+  rInner: number,
+  rOuter: number,
+  startAngle: number,
+  endAngle: number,
+): string {
+  const safeEnd = Math.min(endAngle, startAngle + Math.PI * 1.999);
+  const largeArc = safeEnd - startAngle > Math.PI ? 1 : 0;
+  const x1 = cx + Math.cos(startAngle) * rOuter;
+  const y1 = cy + Math.sin(startAngle) * rOuter;
+  const x2 = cx + Math.cos(safeEnd) * rOuter;
+  const y2 = cy + Math.sin(safeEnd) * rOuter;
+  const x3 = cx + Math.cos(safeEnd) * rInner;
+  const y3 = cy + Math.sin(safeEnd) * rInner;
+  const x4 = cx + Math.cos(startAngle) * rInner;
+  const y4 = cy + Math.sin(startAngle) * rInner;
+
+  return [
+    `M ${x1} ${y1}`,
+    `A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${x2} ${y2}`,
+    `L ${x3} ${y3}`,
+    `A ${rInner} ${rInner} 0 ${largeArc} 0 ${x4} ${y4}`,
+    'Z',
+  ].join(' ');
+}
+
+const ExplodedSunburstDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks }) => {
+  const { domains, projects } = useApp();
+  const [ringAxis, setRingAxis] = useState<'domain_project' | 'day_domain' | 'tod_domain'>('domain_project');
+  const [explodeAll, setExplodeAll] = useState(true);
+  const [selectedSliceId, setSelectedSliceId] = useState<string | null>(null);
+  const [hoveredSlice, setHoveredSlice] = useState<{ label: string; parent: string; hours: number; pct: number } | null>(null);
+
+  const { innerSlices, outerSlices, totalHours } = useMemo(() => {
+    const domMap = new Map(domains.map((d) => [d.id, d]));
+    const dayColors = ['#3B6FD8', '#2D9B78', '#7C5CBF', '#D98A2B', '#0EA5A4', '#EC4899', '#64748B'];
+    const todColors = { Morning: '#D98A2B', Afternoon: '#3B6FD8', Evening: '#7C5CBF' };
+
+    const tree = new Map<
+      string,
+      {
+        id: string;
+        label: string;
+        color: string;
+        hours: number;
+        children: Map<string, { id: string; label: string; color: string; hours: number }>;
+      }
+    >();
+
+    for (const b of weekBlocks) {
+      if (b.reviewStatus === 'missed') continue;
+      const eff = getEffectiveInterval(b);
+      const hrs = Math.max(0.15, (eff.end - eff.start) / 60);
+      const wasted = isWastedBlock(b);
+      const dom = domMap.get(b.domainId);
+      const proj = b.projectId ? projects.find((p) => p.id === b.projectId) : undefined;
+
+      let pKey = '';
+      let pLabel = '';
+      let pColor = '#3B6FD8';
+      let cKey = '';
+      let cLabel = '';
+      let cColor = '#3B6FD8';
+
+      if (ringAxis === 'domain_project') {
+        pKey = wasted ? '__wasted__' : b.domainId;
+        pLabel = wasted ? 'Distraction / Drift' : dom?.name ?? 'General';
+        pColor = wasted ? '#D95353' : dom?.color ?? '#3B6FD8';
+        cKey = `${pKey}__${proj ? proj.id : b.title}`;
+        cLabel = proj ? proj.title : b.title;
+        cColor = pColor;
+      } else if (ringAxis === 'day_domain') {
+        const info = formatShortDay(b.date);
+        pKey = b.date;
+        pLabel = info.label;
+        pColor = dayColors[new Date(b.date).getDay() % dayColors.length];
+        cKey = `${pKey}__${wasted ? 'wasted' : b.domainId}`;
+        cLabel = wasted ? 'Distraction / Drift' : dom?.name ?? 'General';
+        cColor = wasted ? '#D95353' : dom?.color ?? '#3B6FD8';
+      } else {
+        const tod = eff.start < 12 * 60 ? 'Morning' : eff.start < 17 * 60 ? 'Afternoon' : 'Evening';
+        pKey = tod;
+        pLabel = tod;
+        pColor = todColors[tod];
+        cKey = `${pKey}__${wasted ? 'wasted' : b.domainId}`;
+        cLabel = wasted ? 'Distraction / Drift' : dom?.name ?? 'General';
+        cColor = wasted ? '#D95353' : dom?.color ?? '#3B6FD8';
+      }
+
+      let parent = tree.get(pKey);
+      if (!parent) {
+        parent = { id: pKey, label: pLabel, color: pColor, hours: 0, children: new Map() };
+        tree.set(pKey, parent);
+      }
+      parent.hours += hrs;
+
+      const existingChild = parent.children.get(cKey);
+      if (existingChild) {
+        existingChild.hours += hrs;
+      } else {
+        parent.children.set(cKey, { id: cKey, label: cLabel, color: cColor, hours: hrs });
+      }
+    }
+
+    const parents = Array.from(tree.values()).sort((a, b) => b.hours - a.hours);
+    const total = Math.max(0.1, parents.reduce((s, p) => s + p.hours, 0));
+
+    const inner: Array<{
+      id: string;
+      label: string;
+      color: string;
+      hours: number;
+      startAngle: number;
+      endAngle: number;
+      midAngle: number;
+    }> = [];
+
+    const outer: Array<{
+      id: string;
+      parentId: string;
+      parentLabel: string;
+      label: string;
+      color: string;
+      hours: number;
+      startAngle: number;
+      endAngle: number;
+      midAngle: number;
+    }> = [];
+
+    let angle = -Math.PI / 2;
+    const gap = 0.025;
+
+    for (const p of parents) {
+      const span = (p.hours / total) * Math.PI * 2;
+      const startA = angle + gap / 2;
+      const endA = Math.max(startA + 0.02, angle + span - gap / 2);
+      inner.push({
+        id: p.id,
+        label: p.label,
+        color: p.color,
+        hours: Number(p.hours.toFixed(1)),
+        startAngle: startA,
+        endAngle: endA,
+        midAngle: (startA + endA) / 2,
+      });
+
+      const kids = Array.from(p.children.values()).sort((a, b) => b.hours - a.hours);
+      let cAngle = startA;
+      const innerSpan = endA - startA;
+      for (const k of kids) {
+        const kSpan = (k.hours / p.hours) * innerSpan;
+        const cs = cAngle + 0.008;
+        const ce = Math.max(cs + 0.015, cAngle + kSpan - 0.008);
+        outer.push({
+          id: k.id,
+          parentId: p.id,
+          parentLabel: p.label,
+          label: k.label,
+          color: k.color,
+          hours: Number(k.hours.toFixed(1)),
+          startAngle: cs,
+          endAngle: ce,
+          midAngle: (cs + ce) / 2,
+        });
+        cAngle += kSpan;
+      }
+
+      angle += span;
+    }
+
+    return { innerSlices: inner, outerSlices: outer, totalHours: Number(total.toFixed(1)) };
+  }, [weekBlocks, domains, projects, ringAxis]);
+
+  const cx = 310;
+  const cy = 265;
+
+  return (
+    <div className="space-y-3">
+      {/* Ring Axis Switcher + Explode Toggle */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl p-1 soft-surface">
+          <span className="px-2 text-[11px] font-bold opacity-65">Ring Axes:</span>
+          {(
+            [
+              { id: 'domain_project', label: 'Domain → Project' },
+              { id: 'day_domain', label: 'Day → Domain' },
+              { id: 'tod_domain', label: 'Time of Day → Domain' },
+            ] as const
+          ).map((ax) => (
+            <button
+              key={ax.id}
+              onClick={() => {
+                setRingAxis(ax.id);
+                setSelectedSliceId(null);
+              }}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                ringAxis === ax.id ? 'bg-blue-600 text-white shadow-sm' : 'opacity-75 hover:opacity-100'
+              }`}
+            >
+              {ax.label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          onClick={() => setExplodeAll((v) => !v)}
+          className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+            explodeAll ? 'bg-amber-600 text-white shadow-sm' : 'soft-surface hover:bg-amber-500/15'
+          }`}
+        >
+          {explodeAll ? 'Exploded View: ON' : 'Explode All Wedges'}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 items-center gap-4 lg:grid-cols-3">
+        {/* Exploded Sunburst SVG */}
+        <div className="overflow-x-auto rounded-2xl bg-gradient-to-b from-slate-50/80 to-white/60 p-2 dark:from-slate-900/50 dark:to-slate-900/20 lg:col-span-2">
+          <svg viewBox="0 0 620 530" className="mx-auto h-[500px] min-w-[460px] w-full select-none">
+            <defs>
+              <filter id="sunShadow" x="-20%" y="-20%" width="140%" height="140%">
+                <feDropShadow dx="0" dy="5" stdDeviation="6" floodColor="#0f172a" floodOpacity="0.14" />
+              </filter>
+            </defs>
+
+            {/* Inner Ring Slices */}
+            {innerSlices.map((s) => {
+              const isSel = selectedSliceId === s.id;
+              const offset = isSel ? 22 : explodeAll ? 10 : 0;
+              const dx = Math.cos(s.midAngle) * offset;
+              const dy = Math.sin(s.midAngle) * offset;
+              const pct = Math.round((s.hours / totalHours) * 100);
+              const labelR = 114;
+              const lx = cx + Math.cos(s.midAngle) * labelR;
+              const ly = cy + Math.sin(s.midAngle) * labelR;
+
+              return (
+                <g
+                  key={s.id}
+                  transform={`translate(${dx}, ${dy})`}
+                  onClick={() => setSelectedSliceId(isSel ? null : s.id)}
+                  onMouseEnter={() => setHoveredSlice({ label: s.label, parent: 'Inner Ring', hours: s.hours, pct })}
+                  onMouseLeave={() => setHoveredSlice(null)}
+                  className="cursor-pointer transition-transform duration-300"
+                  filter="url(#sunShadow)"
+                >
+                  <path
+                    d={describeArcSlice(cx, cy, 74, 152, s.startAngle, s.endAngle)}
+                    fill={s.color}
+                    fillOpacity={selectedSliceId && !isSel ? 0.55 : 0.94}
+                    stroke="#ffffff"
+                    strokeWidth={2}
+                  />
+                  {s.endAngle - s.startAngle > 0.34 && (
+                    <text x={lx} y={ly + 4} textAnchor="middle" fill="#ffffff" className="pointer-events-none text-[10.5px] font-bold">
+                      {pct}%
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Outer Ring Slices */}
+            {outerSlices.map((k) => {
+              const isSel = selectedSliceId === k.parentId || selectedSliceId === k.id;
+              const offset = isSel ? 28 : explodeAll ? 16 : 2;
+              const dx = Math.cos(k.midAngle) * offset;
+              const dy = Math.sin(k.midAngle) * offset;
+              const pct = Math.round((k.hours / totalHours) * 100);
+
+              return (
+                <g
+                  key={k.id}
+                  transform={`translate(${dx}, ${dy})`}
+                  onClick={() => setSelectedSliceId(selectedSliceId === k.id ? null : k.id)}
+                  onMouseEnter={() => setHoveredSlice({ label: k.label, parent: k.parentLabel, hours: k.hours, pct })}
+                  onMouseLeave={() => setHoveredSlice(null)}
+                  className="cursor-pointer transition-transform duration-300"
+                >
+                  <path
+                    d={describeArcSlice(cx, cy, 160, 224, k.startAngle, k.endAngle)}
+                    fill={k.color}
+                    fillOpacity={selectedSliceId && !isSel ? 0.32 : 0.72}
+                    stroke="#ffffff"
+                    strokeWidth={1.6}
+                  />
+                </g>
+              );
+            })}
+
+            {/* Center Hub Readout */}
+            <circle cx={cx} cy={cy} r={66} fill="var(--bg-surface-strong)" stroke="var(--border-glass)" strokeWidth={2} />
+            <text x={cx} y={cy - 10} textAnchor="middle" className="fill-current text-[11px] font-bold opacity-65">
+              {hoveredSlice ? hoveredSlice.parent.slice(0, 16) : 'Total Logged'}
+            </text>
+            <text x={cx} y={cy + 12} textAnchor="middle" className="fill-blue-600 text-[18px] font-extrabold dark:fill-amber-400">
+              {hoveredSlice ? `${hoveredSlice.hours}h` : `${totalHours}h`}
+            </text>
+            <text x={cx} y={cy + 28} textAnchor="middle" className="fill-current text-[10px] font-semibold opacity-75">
+              {hoveredSlice
+                ? `${hoveredSlice.label.slice(0, 16)} (${hoveredSlice.pct}%)`
+                : 'Click wedge to explode'}
+            </text>
+          </svg>
+        </div>
+
+        {/* Right Breakdown Legend */}
+        <div className="max-h-[500px] space-y-2 overflow-y-auto rounded-2xl p-4 soft-surface">
+          <div className="text-xs font-bold">Ring Breakdown (Click to Explode)</div>
+          {innerSlices.map((s) => {
+            const pct = Math.round((s.hours / totalHours) * 100);
+            const isSel = selectedSliceId === s.id;
+            return (
+              <button
+                key={`sleg_${s.id}`}
+                onClick={() => setSelectedSliceId(isSel ? null : s.id)}
+                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition ${
+                  isSel ? 'bg-blue-600/15 ring-1 ring-blue-500/40' : 'bg-white/75 hover:bg-blue-500/10 dark:bg-white/5'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
+                  <span className="truncate font-semibold">{s.label}</span>
+                </span>
+                <span className="shrink-0 font-bold tabular-nums">
+                  {s.hours}h ({pct}%)
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
 /* MAIN VISUAL MAPS CONTAINER                                                 */
 /* -------------------------------------------------------------------------- */
 export const VisualMapsView: React.FC = () => {
   const { blocks, weekStart, activePersona, loadPersona } = useApp();
-  const [mode, setMode] = useState<VisualMode>('cal_tracer');
+  const [mode, setMode] = useState<VisualMode>('sunburst');
 
   const weekDates = useMemo(() => new Set(getWeekDates(weekStart)), [weekStart]);
   const weekBlocks = useMemo(() => blocks.filter((b) => weekDates.has(b.date)), [blocks, weekDates]);
 
   const LAYOUT_CARDS = [
+    { id: 'sunburst', label: 'Sunburst', sub: 'Exploded ring axes', icon: Sun },
     { id: 'cal_tracer', label: 'Calendar Tracer', sub: 'Multi-week arrow map', icon: CalendarDays },
     { id: 'hub_spoke', label: 'Hub & Spoke', sub: 'Radial focus & drill-in', icon: Network },
     { id: 'sankey', label: 'Sankey Flow', sub: 'Waking → Domain → Project', icon: Share2 },
@@ -1603,7 +1944,7 @@ export const VisualMapsView: React.FC = () => {
         <div>
           <h2 className="font-display text-xl font-bold">Visual Maps & Frequency Studio</h2>
           <p className="text-xs opacity-75">
-            Choose any of the 7 visual & analytical layouts below—including the multi-week Calendar Tracer, Frequency Studio, Sankey, Hub & Spoke, Heat Map, Tree Map, and Quadrant Matrix.
+            Choose any of the 8 visual & analytical layouts below—including Exploded Sunburst, Multi-Week Calendar Tracer, Frequency Studio, Sankey, Hub & Spoke, Heat Map, Tree Map, and Quadrant Matrix.
           </p>
         </div>
 
@@ -1627,8 +1968,8 @@ export const VisualMapsView: React.FC = () => {
         </div>
       </div>
 
-      {/* Prominent 7-Layout Card Selector */}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
+      {/* Prominent 8-Layout Card Selector */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {LAYOUT_CARDS.map((opt) => {
           const Icon = opt.icon;
           const active = mode === opt.id;
@@ -1636,7 +1977,7 @@ export const VisualMapsView: React.FC = () => {
             <button
               key={opt.id}
               onClick={() => setMode(opt.id)}
-              className={`flex items-center gap-2 rounded-2xl p-2.5 text-left transition ${
+              className={`flex items-center gap-2.5 rounded-2xl p-2.5 text-left transition ${
                 active
                   ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500/30'
                   : 'glass-panel hover:border-blue-500/40'
@@ -1650,7 +1991,7 @@ export const VisualMapsView: React.FC = () => {
                 <Icon className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="truncate font-display text-[11.5px] font-bold">{opt.label}</div>
+                <div className="truncate font-display text-xs font-bold">{opt.label}</div>
                 <div className={`truncate text-[10px] ${active ? 'text-white/80' : 'opacity-65'}`}>
                   {opt.sub}
                 </div>
@@ -1677,6 +2018,7 @@ export const VisualMapsView: React.FC = () => {
             </div>
           ) : (
             <>
+              {mode === 'sunburst' && <ExplodedSunburstDiagram weekBlocks={weekBlocks} />}
               {mode === 'sankey' && <SankeyDiagram weekBlocks={weekBlocks} />}
               {mode === 'hub_spoke' && <HubAndSpokeDiagram weekBlocks={weekBlocks} />}
               {mode === 'heatmap' && <TimeHeatMap weekBlocks={weekBlocks} />}

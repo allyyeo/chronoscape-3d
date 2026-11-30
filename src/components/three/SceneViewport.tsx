@@ -238,7 +238,7 @@ export const SceneViewport: React.FC<SceneViewportProps> = ({
     const scene = sceneRef.current;
     if (!scene) return;
 
-    scene.fog = new THREE.FogExp2(theme === 'dark' ? 0x16181d : 0xf6f3ee, 0.011);
+    scene.fog = new THREE.FogExp2(theme === 'dark' ? 0x16181d : 0xfaf9f6, 0.0085);
 
     if (contentGroupRef.current) {
       scene.remove(contentGroupRef.current);

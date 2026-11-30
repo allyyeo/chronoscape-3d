@@ -65,6 +65,14 @@ export const repository = {
     if (!finalSettings) {
       await db.settings.put(DEFAULT_SETTINGS);
       finalSettings = DEFAULT_SETTINGS;
+    } else if (
+      typeof localStorage !== 'undefined' &&
+      !localStorage.getItem('chronoscape_bright_v1')
+    ) {
+      // One-time migration from earlier v1 dark default to Bright Daylight Studio
+      finalSettings = { ...finalSettings, theme: 'light' };
+      await db.settings.put(finalSettings);
+      localStorage.setItem('chronoscape_bright_v1', '1');
     }
 
     return {

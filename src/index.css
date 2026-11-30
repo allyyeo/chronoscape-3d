@@ -3,14 +3,14 @@
 @layer base {
   :root,
   html.light {
-    --bg-canvas: #f6f3ee;
-    --bg-surface: rgba(255, 253, 249, 0.86);
-    --bg-surface-strong: rgba(255, 253, 250, 0.96);
-    --bg-subtle: rgba(31, 36, 45, 0.05);
-    --border-glass: rgba(31, 36, 45, 0.09);
-    --text-primary: #1f242d;
-    --text-secondary: #5a6475;
-    --shadow-soft: 0 8px 28px -8px rgba(31, 36, 45, 0.08), 0 2px 6px rgba(31, 36, 45, 0.04);
+    --bg-canvas: #faf9f6;
+    --bg-surface: rgba(255, 255, 255, 0.92);
+    --bg-surface-strong: rgba(255, 255, 255, 0.98);
+    --bg-subtle: rgba(15, 23, 42, 0.045);
+    --border-glass: rgba(15, 23, 42, 0.08);
+    --text-primary: #18202c;
+    --text-secondary: #526074;
+    --shadow-soft: 0 8px 26px -8px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.03);
   }
 
   html.dark {

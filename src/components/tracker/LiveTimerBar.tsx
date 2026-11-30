@@ -74,7 +74,7 @@ export const LiveTimerBar: React.FC = () => {
         ) : (
           <button
             onClick={() => setShowQuickForm(true)}
-            className="flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 shadow-lg transition hover:bg-emerald-500/25"
+            className="flex items-center gap-2 rounded-full border border-emerald-600/30 bg-emerald-500/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-500/25 dark:border-emerald-400/30 dark:text-emerald-300"
           >
             <Play className="h-3.5 w-3.5 fill-current" />
             <span>Start Live Focus</span>

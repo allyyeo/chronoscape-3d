@@ -246,7 +246,7 @@ const SankeyDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks }) =>
 };
 
 /* -------------------------------------------------------------------------- */
-/* 2. HUB & SPOKE DIAGRAM: Click any spoke to promote it to the Center Hub    */
+/* 2. HUB & SPOKE DIAGRAM: Enlarged Studio-Grade Radial Medallion Map         */
 /* -------------------------------------------------------------------------- */
 const HubAndSpokeDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks }) => {
   const { domains, projects, weekAudit } = useApp();
@@ -254,11 +254,14 @@ const HubAndSpokeDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks 
     type: 'week',
     id: 'week',
   });
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
 
-  const cx = 440;
-  const cy = 235;
+  const W = 1120;
+  const H = 660;
+  const cx = W / 2;
+  const cy = H / 2;
 
-  const { hubLabel, hubSub, hubColor, spokes } = useMemo(() => {
+  const { hubLabel, hubSub, hubBadge, hubColor, spokes } = useMemo(() => {
     if (hubTarget.type === 'domain') {
       const dom = domains.find((d) => d.id === hubTarget.id);
       const domBlocks = weekBlocks.filter(
@@ -272,8 +275,9 @@ const HubAndSpokeDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks 
         return {
           id: b.id,
           label: b.title,
-          sub: `${formatShortDay(b.date).label} · ${hrs}h`,
+          sub: formatShortDay(b.date).label,
           hours: hrs,
+          pct: Math.min(100, Math.round((hrs / Math.max(0.5, domHrs)) * 100)),
           color: dom?.color ?? '#3B6FD8',
           nextTarget: b.projectId ? ({ type: 'project', id: b.projectId } as const) : null,
         };
@@ -281,7 +285,8 @@ const HubAndSpokeDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks 
 
       return {
         hubLabel: dom?.name ?? 'Domain',
-        hubSub: `${domHrs}h · ${domBlocks.length} sessions`,
+        hubSub: `${domHrs}h invested`,
+        hubBadge: `${domBlocks.length} sessions`,
         hubColor: dom?.color ?? '#3B6FD8',
         spokes: spokeItems,
       };
@@ -298,7 +303,8 @@ const HubAndSpokeDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks 
 
       return {
         hubLabel: proj?.title ?? 'Project',
-        hubSub: `${totalH.toFixed(1)}h · ${projBlocks.length} sessions`,
+        hubSub: `${totalH.toFixed(1)}h / ${proj?.targetHours ?? 10}h`,
+        hubBadge: `${projBlocks.length} sessions`,
         hubColor: dom?.color ?? '#3B6FD8',
         spokes: projBlocks.map((b) => {
           const eff = getEffectiveInterval(b);
@@ -306,8 +312,9 @@ const HubAndSpokeDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks 
           return {
             id: b.id,
             label: b.title,
-            sub: `${formatShortDay(b.date).label} · ${hrs}h`,
+            sub: formatShortDay(b.date).label,
             hours: hrs,
+            pct: Math.min(100, Math.round((hrs / Math.max(0.5, totalH)) * 100)),
             color: dom?.color ?? '#3B6FD8',
             nextTarget: null,
           };
@@ -315,7 +322,6 @@ const HubAndSpokeDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks 
       };
     }
 
-    // Default hub: My Week -> Life Domains + Distraction Drift
     const totalProdH = Number((weekAudit.totalProductiveMinutes / 60).toFixed(1));
     const wasteH = Number((weekAudit.totalWastedMinutes / 60).toFixed(1));
     const domSpokes: Array<{
@@ -323,15 +329,18 @@ const HubAndSpokeDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks 
       label: string;
       sub: string;
       hours: number;
+      pct: number;
       color: string;
       nextTarget: { type: 'domain'; id: string } | null;
     }> = domains.map((d) => {
       const hrs = Number(((weekAudit.domainMinutes[d.id] ?? 0) / 60).toFixed(1));
+      const pct = d.weeklyTargetHours > 0 ? Math.min(100, Math.round((hrs / d.weeklyTargetHours) * 100)) : 50;
       return {
         id: d.id,
         label: d.name,
-        sub: `${hrs}h / ${d.weeklyTargetHours}h target`,
+        sub: `Target ${d.weeklyTargetHours}h`,
         hours: hrs,
+        pct,
         color: d.color,
         nextTarget: { type: 'domain', id: d.id },
       };
@@ -341,8 +350,9 @@ const HubAndSpokeDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks 
       domSpokes.push({
         id: 'wasted',
         label: 'Distraction / Drift',
-        sub: `${wasteH}h leaked`,
+        sub: 'Time leaked',
         hours: wasteH,
+        pct: Math.min(100, Math.round((wasteH / Math.max(1, totalProdH + wasteH)) * 100)),
         color: '#D95353',
         nextTarget: null,
       });
@@ -350,94 +360,166 @@ const HubAndSpokeDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBlocks 
 
     return {
       hubLabel: 'My Week',
-      hubSub: `${totalProdH}h focused · Score ${weekAudit.averageFocusScore}`,
+      hubSub: `${totalProdH}h Focused`,
+      hubBadge: `Focus Score ${weekAudit.averageFocusScore}/100`,
       hubColor: '#3B6FD8',
       spokes: domSpokes,
     };
   }, [hubTarget, domains, projects, weekAudit, weekBlocks]);
 
   const maxSpokeH = Math.max(1, ...spokes.map((s) => s.hours));
+  const rx = spokes.length > 6 ? 375 : 340;
+  const ry = spokes.length > 6 ? 235 : 220;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="opacity-75">
-          Spoke thickness represents hours invested. <strong>Click any Domain spoke</strong> to drill into its sessions, or click the center hub to zoom back out.
+          <strong>Enlarged Hub & Spoke View:</strong> Curved spoke thickness reflects hours invested; outer rings show progress toward weekly targets. Click any Domain medallion to drill in.
         </span>
         {hubTarget.type !== 'week' && (
           <button
             onClick={() => setHubTarget({ type: 'week', id: 'week' })}
-            className="rounded-xl bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500"
+            className="rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-500"
           >
             ← Back to Full Week Hub
           </button>
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-2xl p-2 soft-surface">
-        <svg viewBox="0 0 880 470" className="h-[440px] min-w-[680px] w-full select-none">
-          {/* Outer subtle radial ring */}
-          <circle cx={cx} cy={cy} r={170} fill="none" stroke="currentColor" strokeOpacity="0.08" strokeDasharray="5 5" />
+      <div className="overflow-x-auto rounded-2xl bg-gradient-to-b from-slate-50/80 to-white/60 p-2 dark:from-slate-900/50 dark:to-slate-900/20">
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-[64vh] min-h-[540px] min-w-[760px] w-full select-none">
+          <defs>
+            <filter id="hubShadow" x="-25%" y="-25%" width="150%" height="150%">
+              <feDropShadow dx="0" dy="8" stdDeviation="10" floodColor="#0f172a" floodOpacity="0.12" />
+            </filter>
+            <radialGradient id="hubGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={hubColor} stopOpacity="0.18" />
+              <stop offset="100%" stopColor={hubColor} stopOpacity="0" />
+            </radialGradient>
+          </defs>
 
-          {/* Spokes */}
+          {/* Concentric Architectural Halo Rings */}
+          <circle cx={cx} cy={cy} r={295} fill="url(#hubGlow)" />
+          <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill="none" stroke="currentColor" strokeOpacity="0.09" strokeDasharray="6 6" />
+          <ellipse cx={cx} cy={cy} rx={rx * 0.56} ry={ry * 0.56} fill="none" stroke="currentColor" strokeOpacity="0.06" />
+
+          {/* Curved Tapered Spokes + Midpoint Hour Badges */}
           {spokes.map((sp, idx) => {
             const angle = (idx / Math.max(1, spokes.length)) * Math.PI * 2 - Math.PI / 2;
-            const sx = cx + Math.cos(angle) * 175;
-            const sy = cy + Math.sin(angle) * 165;
-            const strokeW = 2 + (sp.hours / maxSpokeH) * 8;
+            const sx = cx + Math.cos(angle) * rx;
+            const sy = cy + Math.sin(angle) * ry;
+            const perpAngle = angle + Math.PI / 2;
+            const bend = 26;
+            const mx = (cx + sx) / 2 + Math.cos(perpAngle) * bend;
+            const my = (cy + sy) / 2 + Math.sin(perpAngle) * bend;
+
+            const isHov = hoveredId === sp.id;
+            const muted = hoveredId !== null && !isHov;
+            const strokeW = 3 + (sp.hours / maxSpokeH) * 11;
+
+            const badgeX = 0.25 * cx + 0.5 * mx + 0.25 * sx;
+            const badgeY = 0.25 * cy + 0.5 * my + 0.25 * sy;
+
+            const spokeRadius = spokes.length > 6 ? 50 : 62;
+            const circ = 2 * Math.PI * (spokeRadius - 4);
+            const dashOffset = circ * (1 - sp.pct / 100);
 
             return (
-              <g key={sp.id}>
-                <line
-                  x1={cx}
-                  y1={cy}
-                  x2={sx}
-                  y2={sy}
+              <g
+                key={sp.id}
+                onMouseEnter={() => setHoveredId(sp.id)}
+                onMouseLeave={() => setHoveredId(null)}
+                onClick={() => sp.nextTarget && setHubTarget(sp.nextTarget)}
+                className={sp.nextTarget ? 'cursor-pointer' : ''}
+                style={{ opacity: muted ? 0.35 : 1, transition: 'opacity 0.2s ease' }}
+              >
+                {/* Curved Spoke */}
+                <path
+                  d={`M ${cx} ${cy} Q ${mx} ${my} ${sx} ${sy}`}
+                  fill="none"
                   stroke={sp.color}
-                  strokeWidth={strokeW}
-                  strokeOpacity={0.35}
+                  strokeWidth={isHov ? strokeW + 2.5 : strokeW}
+                  strokeOpacity={isHov ? 0.65 : 0.32}
                   strokeLinecap="round"
                 />
-                <g
-                  transform={`translate(${sx}, ${sy})`}
-                  onClick={() => sp.nextTarget && setHubTarget(sp.nextTarget)}
-                  className={sp.nextTarget ? 'cursor-pointer' : ''}
-                >
-                  <circle
-                    r={42}
+
+                {/* Inline Hour Pill on Spoke */}
+                <g transform={`translate(${badgeX}, ${badgeY})`}>
+                  <rect
+                    x={-26}
+                    y={-12}
+                    width={52}
+                    height={24}
+                    rx={12}
                     fill="var(--bg-surface-strong)"
                     stroke={sp.color}
-                    strokeWidth={3}
+                    strokeWidth={1.6}
                   />
-                  <text y={-3} textAnchor="middle" className="fill-current text-[10.5px] font-bold">
-                    {sp.label.length > 15 ? `${sp.label.slice(0, 14)}…` : sp.label}
+                  <text y={4} textAnchor="middle" fill={sp.color} className="text-[11px] font-bold">
+                    {sp.hours}h
                   </text>
-                  <text y={12} textAnchor="middle" className="fill-current text-[9.5px] opacity-70">
-                    {sp.sub}
+                </g>
+
+                {/* Floating Ceramic Spoke Medallion */}
+                <g transform={`translate(${sx}, ${sy})`} filter="url(#hubShadow)">
+                  <circle
+                    r={isHov ? spokeRadius + 4 : spokeRadius}
+                    fill="var(--bg-surface-strong)"
+                    stroke="var(--border-glass)"
+                    strokeWidth={1.5}
+                  />
+                  {/* Circular Progress Arc */}
+                  <circle
+                    r={spokeRadius - 4}
+                    fill="none"
+                    stroke={sp.color}
+                    strokeOpacity={0.16}
+                    strokeWidth={5}
+                  />
+                  <circle
+                    r={spokeRadius - 4}
+                    fill="none"
+                    stroke={sp.color}
+                    strokeWidth={5}
+                    strokeLinecap="round"
+                    strokeDasharray={circ}
+                    strokeDashoffset={dashOffset}
+                    transform="rotate(-90)"
+                  />
+
+                  <text y={-8} textAnchor="middle" className="fill-current text-[12.5px] font-bold">
+                    {sp.label.length > 16 ? `${sp.label.slice(0, 15)}…` : sp.label}
                   </text>
-                  {sp.nextTarget && (
-                    <text y={25} textAnchor="middle" fill={sp.color} className="text-[8.5px] font-bold">
-                      Click to drill in
-                    </text>
-                  )}
+                  <text y={10} textAnchor="middle" fill={sp.color} className="text-[13px] font-extrabold">
+                    {sp.hours}h · {sp.pct}%
+                  </text>
+                  <text y={26} textAnchor="middle" className="fill-current text-[10px] opacity-65">
+                    {sp.nextTarget ? `${sp.sub} · Drill in →` : sp.sub}
+                  </text>
                 </g>
               </g>
             );
           })}
 
-          {/* Center Hub */}
+          {/* Enlarged Center Hub Medallion */}
           <g
             transform={`translate(${cx}, ${cy})`}
             onClick={() => setHubTarget({ type: 'week', id: 'week' })}
             className="cursor-pointer"
+            filter="url(#hubShadow)"
           >
-            <circle r={66} fill={hubColor} fillOpacity={0.12} />
-            <circle r={56} fill={hubColor} />
-            <text y={-4} textAnchor="middle" fill="#ffffff" className="text-[13px] font-bold">
-              {hubLabel.length > 16 ? `${hubLabel.slice(0, 15)}…` : hubLabel}
+            <circle r={92} fill={hubColor} fillOpacity={0.14} />
+            <circle r={78} fill={hubColor} stroke="#ffffff" strokeWidth={4} />
+            <text y={-14} textAnchor="middle" fill="#ffffff" className="text-[17px] font-extrabold">
+              {hubLabel.length > 15 ? `${hubLabel.slice(0, 14)}…` : hubLabel}
             </text>
-            <text y={14} textAnchor="middle" fill="#ffffff" fillOpacity={0.88} className="text-[10px]">
+            <text y={10} textAnchor="middle" fill="#ffffff" fillOpacity={0.95} className="text-[14px] font-bold">
               {hubSub}
+            </text>
+            <rect x={-52} y={20} width={104} height={20} rx={10} fill="#ffffff" fillOpacity={0.2} />
+            <text y={33} textAnchor="middle" fill="#ffffff" className="text-[10px] font-semibold">
+              {hubBadge}
             </text>
           </g>
         </svg>
@@ -927,68 +1009,81 @@ const QuadrantAnalysisDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBl
 /* -------------------------------------------------------------------------- */
 export const VisualMapsView: React.FC = () => {
   const { blocks, weekStart, activePersona, loadPersona } = useApp();
-  const [mode, setMode] = useState<VisualMode>('sankey');
+  const [mode, setMode] = useState<VisualMode>('hub_spoke');
 
   const weekDates = useMemo(() => new Set(getWeekDates(weekStart)), [weekStart]);
   const weekBlocks = useMemo(() => blocks.filter((b) => weekDates.has(b.date)), [blocks, weekDates]);
 
+  const LAYOUT_CARDS = [
+    { id: 'hub_spoke', label: 'Hub & Spoke', sub: 'Radial focus & drill-in', icon: Network },
+    { id: 'sankey', label: 'Sankey Flow', sub: 'Waking → Domain → Project', icon: Share2 },
+    { id: 'heatmap', label: 'Time Heat Map', sub: '7-day × hourly intensity', icon: Grid3X3 },
+    { id: 'treemap', label: 'Tree Map', sub: 'Proportional hour tiles', icon: LayoutGrid },
+    { id: 'quadrant', label: 'Quadrant Matrix', sub: 'Value vs. Time invested', icon: Crosshair },
+  ] as const;
+
   return (
     <div className="space-y-4 pb-10">
-      {/* Header & Layout Switcher */}
+      {/* Header + Persona Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 glass-panel">
         <div>
           <h2 className="font-display text-xl font-bold">Visual Maps & Executive Layouts</h2>
           <p className="text-xs opacity-75">
-            Switch between Sankey Flow, Hub & Spoke, Heat Map, Tree Map, and Quadrant Analysis.
+            Choose any of the 5 visual layouts below to explore your time flows, hubs, heat maps, and priorities.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* 5-Layout Switcher */}
-          <div className="flex flex-wrap items-center gap-1 rounded-xl p-1 soft-surface">
-            {(
-              [
-                { id: 'sankey', label: 'Sankey', icon: Share2 },
-                { id: 'hub_spoke', label: 'Hub & Spoke', icon: Network },
-                { id: 'heatmap', label: 'Heat Map', icon: Grid3X3 },
-                { id: 'treemap', label: 'Tree Map', icon: LayoutGrid },
-                { id: 'quadrant', label: 'Quadrant', icon: Crosshair },
-              ] as const
-            ).map((opt) => {
-              const Icon = opt.icon;
-              return (
-                <button
-                  key={opt.id}
-                  onClick={() => setMode(opt.id)}
-                  className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                    mode === opt.id ? 'bg-blue-600 text-white shadow-sm' : 'opacity-75 hover:opacity-100'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
+        {/* Quick Persona Switcher */}
+        <div className="flex items-center gap-1 rounded-xl px-2.5 py-1.5 soft-surface">
+          <Users className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+          <span className="mr-1 text-[11px] font-semibold opacity-70">Profile:</span>
+          {DEMO_PERSONAS.map((p) => (
+            <button
+              key={p.id}
+              onClick={() => loadPersona(p.id)}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                activePersona === p.id
+                  ? 'bg-amber-600 text-white shadow-sm dark:bg-amber-500 dark:text-slate-950'
+                  : 'opacity-70 hover:opacity-100'
+              }`}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
-          {/* Quick Persona Switcher */}
-          <div className="flex items-center gap-1 rounded-xl px-2 py-1 soft-surface">
-            <Users className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-            {DEMO_PERSONAS.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => loadPersona(p.id)}
-                className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
-                  activePersona === p.id
-                    ? 'bg-amber-600 text-white dark:bg-amber-500 dark:text-slate-950'
-                    : 'opacity-70 hover:opacity-100'
+      {/* Prominent 5-Layout Card Selector */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+        {LAYOUT_CARDS.map((opt) => {
+          const Icon = opt.icon;
+          const active = mode === opt.id;
+          return (
+            <button
+              key={opt.id}
+              onClick={() => setMode(opt.id)}
+              className={`flex items-center gap-2.5 rounded-2xl p-3 text-left transition ${
+                active
+                  ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500/30'
+                  : 'glass-panel hover:border-blue-500/40'
+              }`}
+            >
+              <div
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                  active ? 'bg-white/20 text-white' : 'bg-blue-600/10 text-blue-600 dark:text-amber-400'
                 }`}
               >
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
+                <Icon className="h-4.5 w-4.5" />
+              </div>
+              <div className="min-w-0">
+                <div className="truncate font-display text-xs font-bold">{opt.label}</div>
+                <div className={`truncate text-[10.5px] ${active ? 'text-white/80' : 'opacity-65'}`}>
+                  {opt.sub}
+                </div>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* Active Visual Layout Card */}

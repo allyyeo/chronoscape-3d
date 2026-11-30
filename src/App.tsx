@@ -5,6 +5,7 @@ import {
   FolderKanban,
   LayoutDashboard,
   Moon,
+  Network,
   Plus,
   Settings,
   Sun,
@@ -16,11 +17,13 @@ import { View3DPanel } from './components/three/View3DPanel';
 import { BlockEditorModal } from './components/tracker/BlockEditorModal';
 import { DailyReviewView } from './components/tracker/DailyReviewView';
 import { LiveTimerBar } from './components/tracker/LiveTimerBar';
+import { VisualMapsView } from './components/visuals/VisualMapsView';
 import { AppProvider, useApp } from './context/AppContext';
 import type { ActiveTab, TimeBlock } from './types/models';
 
 const NAV_ITEMS: Array<{ id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: '3d', label: '3D Stage', icon: Box },
+  { id: 'visuals', label: 'Visual Maps', icon: Network },
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'projects', label: 'Projects', icon: FolderKanban },
   { id: 'review', label: 'Daily Review', icon: CheckSquare },
@@ -160,6 +163,7 @@ const Shell: React.FC = () => {
               onEditBlock={(block) => setEditorState({ open: true, block, defaults: null })}
             />
           )}
+          {activeTab === 'visuals' && <VisualMapsView />}
           {activeTab === 'dashboard' && <DashboardView />}
           {activeTab === 'projects' && <ProjectsView />}
           {activeTab === 'review' && (

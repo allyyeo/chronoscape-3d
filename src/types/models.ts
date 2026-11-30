@@ -1,6 +1,6 @@
 export type ThemeMode = 'dark' | 'light';
 export type View3DMode = 'city' | 'calendar' | 'graph';
-export type ActiveTab = '3d' | 'dashboard' | 'projects' | 'review';
+export type ActiveTab = '3d' | 'visuals' | 'dashboard' | 'projects' | 'review';
 export type BlockKind = 'productive' | 'wasted' | 'break';
 export type ReviewStatus = 'pending' | 'done' | 'overrun' | 'missed' | 'wasted';
 export type TaskPriority = 'high' | 'medium' | 'low';

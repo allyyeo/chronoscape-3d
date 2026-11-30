@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Crosshair, Flame, Grid3X3, LayoutGrid, Network, Repeat, Share2, Users } from 'lucide-react';
+import { CalendarDays, Crosshair, Flame, Grid3X3, LayoutGrid, Network, Repeat, Share2, Users } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { DEMO_PERSONAS } from '../../db/defaults';
 import { getEffectiveInterval, isWastedBlock } from '../../engine/timeAudit';
 import type { TimeBlock } from '../../types/models';
-import { formatMinutes, formatShortDay, getWeekDates } from '../../utils/dateUtils';
+import { addDays, diffDays, formatMinutes, formatShortDay, getWeekDates, getWeekStart } from '../../utils/dateUtils';
 import { FrequencyAnalysisPanel } from '../dashboard/FrequencyAnalysisPanel';
 
-type VisualMode = 'sankey' | 'hub_spoke' | 'heatmap' | 'treemap' | 'quadrant' | 'frequency';
+type VisualMode = 'sankey' | 'hub_spoke' | 'heatmap' | 'treemap' | 'quadrant' | 'frequency' | 'cal_tracer';
 
 /* -------------------------------------------------------------------------- */
 /* 1. SANKEY DIAGRAM: Waking Hours -> Category -> Life Domains -> Projects     */
@@ -1331,16 +1331,263 @@ const QuadrantAnalysisDiagram: React.FC<{ weekBlocks: TimeBlock[] }> = ({ weekBl
 };
 
 /* -------------------------------------------------------------------------- */
+/* 6. CALENDAR TRACER: Multi-Week Calendar Grid with Visual Trace Arrows      */
+/* -------------------------------------------------------------------------- */
+const CalendarTracerDiagram: React.FC = () => {
+  const { projects, blocks, domains } = useApp();
+  const domainMap = useMemo(() => new Map(domains.map((d) => [d.id, d])), [domains]);
+
+  const projectJourneys = useMemo(() => {
+    return projects
+      .map((proj) => {
+        const steps = blocks
+          .filter((b) => b.projectId === proj.id && b.reviewStatus !== 'missed')
+          .sort((a, b) => {
+            if (a.date !== b.date) return a.date.localeCompare(b.date);
+            return (a.actualStartMin ?? a.plannedStartMin) - (b.actualStartMin ?? b.plannedStartMin);
+          });
+        return { project: proj, steps };
+      })
+      .filter((p) => p.steps.length > 0)
+      .sort((a, b) => b.steps.length - a.steps.length);
+  }, [projects, blocks]);
+
+  const [selectedProjId, setSelectedProjId] = useState<string>(() => projectJourneys[0]?.project.id ?? '');
+  const active = projectJourneys.find((p) => p.project.id === selectedProjId) ?? projectJourneys[0] ?? null;
+  const [selectedStepIdx, setSelectedStepIdx] = useState<number>(0);
+
+  const { weeks, stepCoords, enrichedSteps } = useMemo(() => {
+    if (!active || active.steps.length === 0) {
+      return { weeks: [] as string[][], stepCoords: [] as Array<{ col: number; row: number }>, enrichedSteps: [] as Array<{ block: TimeBlock; cumHrs: number; gapDays: number }> };
+    }
+    const firstWeekStart = getWeekStart(active.steps[0].date);
+    const lastWeekStart = getWeekStart(active.steps[active.steps.length - 1].date);
+    const totalWeeks = Math.max(1, Math.min(8, Math.floor(diffDays(firstWeekStart, lastWeekStart) / 7) + 1));
+
+    const gridWeeks: string[][] = [];
+    for (let w = 0; w < totalWeeks; w++) {
+      const ws = addDays(firstWeekStart, w * 7);
+      gridWeeks.push(getWeekDates(ws));
+    }
+
+    const datePosMap = new Map<string, { col: number; row: number }>();
+    gridWeeks.forEach((wk, r) => {
+      wk.forEach((dk, c) => datePosMap.set(dk, { col: c, row: r }));
+    });
+
+    let cumMin = 0;
+    const enriched = active.steps.map((b, i) => {
+      const eff = getEffectiveInterval(b);
+      cumMin += Math.max(15, eff.end - eff.start);
+      const gapDays = i > 0 ? Math.max(0, diffDays(active.steps[i - 1].date, b.date)) : 0;
+      return { block: b, cumHrs: Number((cumMin / 60).toFixed(1)), gapDays };
+    });
+
+    const coords = active.steps.map((b) => datePosMap.get(b.date) ?? { col: 0, row: 0 });
+    return { weeks: gridWeeks, stepCoords: coords, enrichedSteps: enriched };
+  }, [active]);
+
+  if (!active || enrichedSteps.length === 0) {
+    return (
+      <div className="py-10 text-center text-xs opacity-70">
+        No multi-week case journeys found. Pick a sample profile above or link time blocks to a project.
+      </div>
+    );
+  }
+
+  const safeIdx = Math.min(selectedStepIdx, enrichedSteps.length - 1);
+  const currentStep = enrichedSteps[safeIdx];
+  const accent = domainMap.get(active.project.domainId)?.color ?? '#3B6FD8';
+  const cellW = 128;
+  const cellH = 82;
+  const svgW = cellW * 7;
+  const svgH = cellH * weeks.length;
+
+  const stepByDate = new Map<string, { idx: number; block: TimeBlock }>();
+  active.steps.forEach((b, idx) => stepByDate.set(b.date, { idx, block: b }));
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-bold opacity-70">Traced Case:</span>
+          <select
+            value={active.project.id}
+            onChange={(e) => {
+              setSelectedProjId(e.target.value);
+              setSelectedStepIdx(0);
+            }}
+            className="rounded-xl border border-black/10 bg-white/90 px-3 py-1.5 font-semibold outline-none dark:border-white/10 dark:bg-slate-900"
+          >
+            {projectJourneys.map((pj) => (
+              <option key={pj.project.id} value={pj.project.id}>
+                {pj.project.title} ({pj.steps.length} meetings)
+              </option>
+            ))}
+          </select>
+        </div>
+        <span className="opacity-75">
+          Visual trace arrows connect Meeting <strong>#1 → #{active.steps.length}</strong> directly across the multi-week calendar. Click any meeting cell to audit.
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-4">
+        {/* Multi-Week Visual Calendar Grid + SVG Arrow Overlay */}
+        <div className="overflow-x-auto rounded-2xl p-3 soft-surface xl:col-span-3">
+          <div style={{ width: svgW }} className="relative mx-auto">
+            {/* Weekday Column Headers */}
+            <div className="mb-1.5 grid grid-cols-7 text-center text-[11px] font-bold uppercase tracking-wider opacity-65">
+              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
+                <span key={d}>{d}</span>
+              ))}
+            </div>
+
+            <div className="relative" style={{ width: svgW, height: svgH }}>
+              {/* Calendar Day Cells */}
+              <div className="grid grid-cols-7" style={{ width: svgW, height: svgH }}>
+                {weeks.flat().map((dk) => {
+                  const hit = stepByDate.get(dk);
+                  const isSel = hit && hit.idx === safeIdx;
+                  const isFinal = hit && hit.idx === active.steps.length - 1;
+                  const info = formatShortDay(dk);
+                  return (
+                    <div
+                      key={dk}
+                      onClick={() => hit && setSelectedStepIdx(hit.idx)}
+                      style={{ width: cellW, height: cellH }}
+                      className={`relative border border-black/6 p-1.5 transition dark:border-white/8 ${
+                        hit
+                          ? isSel
+                            ? 'cursor-pointer bg-blue-600/15 ring-2 ring-inset ring-blue-600'
+                            : 'cursor-pointer bg-white/90 hover:bg-blue-500/10 dark:bg-white/10'
+                          : 'bg-white/40 dark:bg-white/[0.02]'
+                      }`}
+                    >
+                      <div className="text-[10px] font-semibold opacity-55">
+                        {info.dayNum} {dk.slice(5, 7) === '11' ? 'Nov' : dk.slice(5, 7) === '12' ? 'Dec' : dk.slice(5, 7) === '10' ? 'Oct' : ''}
+                      </div>
+
+                      {hit && (
+                        <div className="mt-1">
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold text-white shadow-sm"
+                            style={{ backgroundColor: isFinal ? '#10B981' : accent }}
+                          >
+                            #{hit.idx + 1} {hit.block.outcome ?? (isFinal ? 'Closed' : 'Mtg')}
+                          </span>
+                          <div className="mt-0.5 truncate text-[9.5px] font-semibold opacity-85">
+                            {hit.block.title.replace(/^.*·\s*/, '')}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Visual SVG Trace Arrows Connecting Calendar Cells Chronologically */}
+              <svg
+                width={svgW}
+                height={svgH}
+                className="pointer-events-none absolute inset-0"
+              >
+                <defs>
+                  <marker id="cal-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                    <path d="M0,1 L7,4 L0,7 Z" fill={accent} />
+                  </marker>
+                </defs>
+                {stepCoords.slice(0, -1).map((from, idx) => {
+                  const to = stepCoords[idx + 1];
+                  const x1 = from.col * cellW + cellW / 2;
+                  const y1 = from.row * cellH + cellH * 0.62;
+                  const x2 = to.col * cellW + cellW / 2;
+                  const y2 = to.row * cellH + cellH * 0.62;
+                  const mx = (x1 + x2) / 2;
+                  const my = (y1 + y2) / 2 - (from.row === to.row ? 18 : 10);
+                  const isLit = idx < safeIdx;
+
+                  return (
+                    <g key={`cal_link_${idx}`}>
+                      <path
+                        d={`M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}`}
+                        fill="none"
+                        stroke={accent}
+                        strokeWidth={isLit ? 3 : 2}
+                        strokeOpacity={isLit ? 0.85 : 0.45}
+                        strokeDasharray={isLit ? undefined : '5 4'}
+                        markerEnd="url(#cal-arrow)"
+                      />
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Side Audit Card for Clicked Calendar Meeting */}
+        <div className="flex flex-col justify-between rounded-2xl p-4 soft-surface">
+          <div>
+            <span
+              className="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold text-white"
+              style={{ backgroundColor: safeIdx === enrichedSteps.length - 1 ? '#10B981' : accent }}
+            >
+              Meeting #{safeIdx + 1} of {enrichedSteps.length} · {currentStep.block.outcome ?? 'Milestone'}
+            </span>
+            <h4 className="mt-2 font-display text-sm font-bold">{currentStep.block.title}</h4>
+            <p className="mt-1 text-xs opacity-70">
+              {currentStep.block.date} · {formatMinutes(currentStep.block.plannedStartMin)} –{' '}
+              {formatMinutes(currentStep.block.plannedEndMin)}
+            </p>
+            <div className="mt-3 rounded-xl bg-white/80 p-3 text-xs leading-relaxed dark:bg-white/5">
+              {currentStep.block.notes || 'No meeting notes recorded yet.'}
+            </div>
+          </div>
+
+          <div className="mt-4 space-y-2 border-t border-black/8 pt-3 text-xs dark:border-white/10">
+            <div className="flex justify-between">
+              <span className="opacity-70">Gap since previous:</span>
+              <strong>{safeIdx === 0 ? 'Kickoff' : `+${currentStep.gapDays} days`}</strong>
+            </div>
+            <div className="flex justify-between">
+              <span className="opacity-70">Cumulative time:</span>
+              <strong style={{ color: accent }}>{currentStep.cumHrs}h</strong>
+            </div>
+            <div className="flex gap-1.5 pt-1">
+              <button
+                disabled={safeIdx <= 0}
+                onClick={() => setSelectedStepIdx((i) => Math.max(0, i - 1))}
+                className="flex-1 rounded-xl bg-white/80 py-1.5 font-semibold hover:bg-blue-500/15 disabled:opacity-40 dark:bg-white/10"
+              >
+                ← Prev
+              </button>
+              <button
+                disabled={safeIdx >= enrichedSteps.length - 1}
+                onClick={() => setSelectedStepIdx((i) => Math.min(enrichedSteps.length - 1, i + 1))}
+                className="flex-1 rounded-xl bg-blue-600 py-1.5 font-semibold text-white hover:bg-blue-500 disabled:opacity-40"
+              >
+                Next →
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
 /* MAIN VISUAL MAPS CONTAINER                                                 */
 /* -------------------------------------------------------------------------- */
 export const VisualMapsView: React.FC = () => {
   const { blocks, weekStart, activePersona, loadPersona } = useApp();
-  const [mode, setMode] = useState<VisualMode>('hub_spoke');
+  const [mode, setMode] = useState<VisualMode>('cal_tracer');
 
   const weekDates = useMemo(() => new Set(getWeekDates(weekStart)), [weekStart]);
   const weekBlocks = useMemo(() => blocks.filter((b) => weekDates.has(b.date)), [blocks, weekDates]);
 
   const LAYOUT_CARDS = [
+    { id: 'cal_tracer', label: 'Calendar Tracer', sub: 'Multi-week arrow map', icon: CalendarDays },
     { id: 'hub_spoke', label: 'Hub & Spoke', sub: 'Radial focus & drill-in', icon: Network },
     { id: 'sankey', label: 'Sankey Flow', sub: 'Waking → Domain → Project', icon: Share2 },
     { id: 'heatmap', label: 'Time Heat Map', sub: 'Switchable axis matrix', icon: Grid3X3 },
@@ -1356,7 +1603,7 @@ export const VisualMapsView: React.FC = () => {
         <div>
           <h2 className="font-display text-xl font-bold">Visual Maps & Frequency Studio</h2>
           <p className="text-xs opacity-75">
-            Choose any of the 6 visual & frequency layouts below to explore your time flows, hubs, heat maps, priorities, and recurring rhythms.
+            Choose any of the 7 visual & analytical layouts below—including the multi-week Calendar Tracer, Frequency Studio, Sankey, Hub & Spoke, Heat Map, Tree Map, and Quadrant Matrix.
           </p>
         </div>
 
@@ -1380,8 +1627,8 @@ export const VisualMapsView: React.FC = () => {
         </div>
       </div>
 
-      {/* Prominent 6-Layout Card Selector */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+      {/* Prominent 7-Layout Card Selector */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
         {LAYOUT_CARDS.map((opt) => {
           const Icon = opt.icon;
           const active = mode === opt.id;
@@ -1389,22 +1636,22 @@ export const VisualMapsView: React.FC = () => {
             <button
               key={opt.id}
               onClick={() => setMode(opt.id)}
-              className={`flex items-center gap-2.5 rounded-2xl p-3 text-left transition ${
+              className={`flex items-center gap-2 rounded-2xl p-2.5 text-left transition ${
                 active
                   ? 'bg-blue-600 text-white shadow-md ring-2 ring-blue-500/30'
                   : 'glass-panel hover:border-blue-500/40'
               }`}
             >
               <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
                   active ? 'bg-white/20 text-white' : 'bg-blue-600/10 text-blue-600 dark:text-amber-400'
                 }`}
               >
-                <Icon className="h-4.5 w-4.5" />
+                <Icon className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="truncate font-display text-xs font-bold">{opt.label}</div>
-                <div className={`truncate text-[10.5px] ${active ? 'text-white/80' : 'opacity-65'}`}>
+                <div className="truncate font-display text-[11.5px] font-bold">{opt.label}</div>
+                <div className={`truncate text-[10px] ${active ? 'text-white/80' : 'opacity-65'}`}>
                   {opt.sub}
                 </div>
               </div>
@@ -1416,6 +1663,10 @@ export const VisualMapsView: React.FC = () => {
       {/* Active Visual Layout Card */}
       {mode === 'frequency' ? (
         <FrequencyAnalysisPanel />
+      ) : mode === 'cal_tracer' ? (
+        <div className="rounded-2xl p-5 glass-panel">
+          <CalendarTracerDiagram />
+        </div>
       ) : (
         <div className="rounded-2xl p-5 glass-panel">
           {weekBlocks.length === 0 ? (

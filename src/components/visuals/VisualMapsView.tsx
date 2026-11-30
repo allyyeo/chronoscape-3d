@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Crosshair, Flame, Grid3X3, LayoutGrid, Network, Share2, Users } from 'lucide-react';
+import { Crosshair, Flame, Grid3X3, LayoutGrid, Network, Repeat, Share2, Users } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { DEMO_PERSONAS } from '../../db/defaults';
 import { getEffectiveInterval, isWastedBlock } from '../../engine/timeAudit';
 import type { TimeBlock } from '../../types/models';
 import { formatMinutes, formatShortDay, getWeekDates } from '../../utils/dateUtils';
+import { FrequencyAnalysisPanel } from '../dashboard/FrequencyAnalysisPanel';
 
-type VisualMode = 'sankey' | 'hub_spoke' | 'heatmap' | 'treemap' | 'quadrant';
+type VisualMode = 'sankey' | 'hub_spoke' | 'heatmap' | 'treemap' | 'quadrant' | 'frequency';
 
 /* -------------------------------------------------------------------------- */
 /* 1. SANKEY DIAGRAM: Waking Hours -> Category -> Life Domains -> Projects     */
@@ -1342,9 +1343,10 @@ export const VisualMapsView: React.FC = () => {
   const LAYOUT_CARDS = [
     { id: 'hub_spoke', label: 'Hub & Spoke', sub: 'Radial focus & drill-in', icon: Network },
     { id: 'sankey', label: 'Sankey Flow', sub: 'Waking → Domain → Project', icon: Share2 },
-    { id: 'heatmap', label: 'Time Heat Map', sub: '7-day × hourly intensity', icon: Grid3X3 },
+    { id: 'heatmap', label: 'Time Heat Map', sub: 'Switchable axis matrix', icon: Grid3X3 },
     { id: 'treemap', label: 'Tree Map', sub: 'Proportional hour tiles', icon: LayoutGrid },
-    { id: 'quadrant', label: 'Quadrant Matrix', sub: 'Value vs. Time invested', icon: Crosshair },
+    { id: 'quadrant', label: 'Quadrant Matrix', sub: 'Custom X/Y axis plot', icon: Crosshair },
+    { id: 'frequency', label: 'Frequency', sub: 'Weekday · Item · Month', icon: Repeat },
   ] as const;
 
   return (
@@ -1352,9 +1354,9 @@ export const VisualMapsView: React.FC = () => {
       {/* Header + Persona Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 glass-panel">
         <div>
-          <h2 className="font-display text-xl font-bold">Visual Maps & Executive Layouts</h2>
+          <h2 className="font-display text-xl font-bold">Visual Maps & Frequency Studio</h2>
           <p className="text-xs opacity-75">
-            Choose any of the 5 visual layouts below to explore your time flows, hubs, heat maps, and priorities.
+            Choose any of the 6 visual & frequency layouts below to explore your time flows, hubs, heat maps, priorities, and recurring rhythms.
           </p>
         </div>
 
@@ -1378,8 +1380,8 @@ export const VisualMapsView: React.FC = () => {
         </div>
       </div>
 
-      {/* Prominent 5-Layout Card Selector */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+      {/* Prominent 6-Layout Card Selector */}
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
         {LAYOUT_CARDS.map((opt) => {
           const Icon = opt.icon;
           const active = mode === opt.id;
@@ -1412,23 +1414,27 @@ export const VisualMapsView: React.FC = () => {
       </div>
 
       {/* Active Visual Layout Card */}
-      <div className="rounded-2xl p-5 glass-panel">
-        {weekBlocks.length === 0 ? (
-          <div className="py-12 text-center">
-            <Flame className="mx-auto mb-2 h-7 w-7 text-amber-500" />
-            <p className="text-sm font-semibold">No blocks in this week yet</p>
-            <p className="mt-1 text-xs opacity-70">Pick a sample profile above or add blocks to visualize them here.</p>
-          </div>
-        ) : (
-          <>
-            {mode === 'sankey' && <SankeyDiagram weekBlocks={weekBlocks} />}
-            {mode === 'hub_spoke' && <HubAndSpokeDiagram weekBlocks={weekBlocks} />}
-            {mode === 'heatmap' && <TimeHeatMap weekBlocks={weekBlocks} />}
-            {mode === 'treemap' && <TreeMapDiagram weekBlocks={weekBlocks} />}
-            {mode === 'quadrant' && <QuadrantAnalysisDiagram weekBlocks={weekBlocks} />}
-          </>
-        )}
-      </div>
+      {mode === 'frequency' ? (
+        <FrequencyAnalysisPanel />
+      ) : (
+        <div className="rounded-2xl p-5 glass-panel">
+          {weekBlocks.length === 0 ? (
+            <div className="py-12 text-center">
+              <Flame className="mx-auto mb-2 h-7 w-7 text-amber-500" />
+              <p className="text-sm font-semibold">No blocks in this week yet</p>
+              <p className="mt-1 text-xs opacity-70">Pick a sample profile above or add blocks to visualize them here.</p>
+            </div>
+          ) : (
+            <>
+              {mode === 'sankey' && <SankeyDiagram weekBlocks={weekBlocks} />}
+              {mode === 'hub_spoke' && <HubAndSpokeDiagram weekBlocks={weekBlocks} />}
+              {mode === 'heatmap' && <TimeHeatMap weekBlocks={weekBlocks} />}
+              {mode === 'treemap' && <TreeMapDiagram weekBlocks={weekBlocks} />}
+              {mode === 'quadrant' && <QuadrantAnalysisDiagram weekBlocks={weekBlocks} />}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };
